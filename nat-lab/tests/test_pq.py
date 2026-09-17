@@ -3,6 +3,7 @@ import pytest
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta
+from natlab import Ping, ping
 from tests import config
 from tests.helpers import SetupParameters, Environment, setup_environment
 from tests.libtelio_client import Client
@@ -22,7 +23,6 @@ from tests.utils.nlx import (
     NlxPeerObserver,
     find_pq_client_public_key,
 )
-from tests.utils.ping import Ping, ping
 from tests.utils.python import get_python_binary
 from tests.utils.router import IPStack
 
