@@ -1393,4 +1393,32 @@ mod tests {
             still_open
         );
     }
+
+    #[test]
+    fn test_get_memory_usage_tracks_allocations() {
+        // We are tracing all allocations in module, not only "our" in the test
+        // so in the test we use a big block and check the change only roughly:
+        // if it is going into expected direction (up or down)
+        const BLOCK: usize = 256 * 1024 * 1024;
+        const MIN_CHANGE: u64 = (BLOCK / 2) as u64;
+
+        let before = get_memory_usage();
+        let block: Vec<u8> = std::hint::black_box(Vec::with_capacity(BLOCK));
+        let allocated = get_memory_usage();
+        drop(block);
+        let freed = get_memory_usage();
+
+        assert!(
+            allocated >= before + MIN_CHANGE,
+            "memory usage should grow after allocation: before {}, after {}",
+            before,
+            allocated
+        );
+        assert!(
+            freed + MIN_CHANGE <= allocated,
+            "memory usage should drop after free: allocated {}, freed {}",
+            allocated,
+            freed
+        );
+    }
 }
