@@ -5057,6 +5057,7 @@ dependencies = [
  "rstest",
  "telio-crypto",
  "telio-model",
+ "telio-sockets",
  "telio-utils",
  "telio-wg",
  "thiserror 2.0.21",
