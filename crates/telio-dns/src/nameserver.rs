@@ -388,7 +388,7 @@ impl LocalNameServer {
                     );
                     // TODO: LLT-7054: Remove once migration is fully validated
                     if let Some(dns_packet) = DnsPacket::new(&raw_query) {
-                        telio_log_debug!(
+                        telio_log_trace!(
                             "Request: id: {} is_response: {} opcode: {:?} recursion_desired: {} query_count: {} additional_count: {} rcode: {:?}",
                             dns_packet.get_id(),
                             dns_packet.get_is_response(),
@@ -399,7 +399,7 @@ impl LocalNameServer {
                             dns_packet.get_rcode(),
                         );
                         for query in dns_packet.get_queries() {
-                            telio_log_debug!(
+                            telio_log_trace!(
                                 "  qtype: {} qclass: {} qname: {}",
                                 query.qtype,
                                 query.qclass,
@@ -414,8 +414,9 @@ impl LocalNameServer {
                         .map_err(|e| PacketError::LookupFailed(Box::new(e)))?;
 
                     telio_log_debug!("Forwarder responded");
+                    // TODO: LLT-7054: Remove once migration is fully validated
                     if let Some(dns_packet) = DnsPacket::new(&response) {
-                        telio_log_debug!("Response: {:#?}", dns_packet);
+                        telio_log_trace!("Response: {:#?}", dns_packet);
                     }
 
                     response
@@ -428,7 +429,7 @@ impl LocalNameServer {
                         .map_err(|_| PacketError::DecodeMessageRequestFailed)?;
                     let dns_request =
                         Request::new(forward, request_info.dns_source(), Protocol::Udp);
-                    telio_log_debug!("DNS request: {:?}", &dns_request);
+                    telio_log_trace!("DNS request: {:?}", &dns_request);
 
                     zones
                         .lookup(&dns_request, resolver.clone())
@@ -436,7 +437,7 @@ impl LocalNameServer {
                         .map_err(|e| PacketError::LookupFailed(Box::new(e)))?;
 
                     let dns_response = resolver.0.lock().await;
-                    telio_log_debug!("Nameserver response: {:?}", &dns_response);
+                    telio_log_trace!("Nameserver response: {:?}", &dns_response);
                     dns_response.to_vec()
                 }
             }
@@ -957,7 +958,6 @@ impl NameServer for Arc<RwLock<LocalNameServer>> {
         }
     }
 
-    #[allow(clippy::unwrap_used)]
     async fn start(&self, peer: Arc<Mutex<Tunn>>, socket: Arc<UdpSocket>) {
         let nameserver = self.clone();
         self.write().await.task_handle = Some(tokio::spawn(LocalNameServer::dns_service(
