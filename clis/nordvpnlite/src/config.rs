@@ -124,6 +124,9 @@ pub struct NordVpnLiteConfig {
 
     #[serde(default)]
     pub post_quantum: bool,
+
+    #[serde(default)]
+    pub killswitch: bool,
 }
 
 impl NordVpnLiteConfig {
@@ -135,6 +138,7 @@ impl NordVpnLiteConfig {
         match fs::File::open(path) {
             Ok(file) => {
                 let mut config: NordVpnLiteConfig = serde_json::from_reader(BufReader::new(file))?;
+                println!("MATHIASPETERS: parsed config: {config:?}");
                 config.log_file_path = Self::resolve_log_path(&config.log_file_path)?;
                 config.auth_file_path = Self::resolve_auth_path(&config.auth_file_path)?;
                 Ok(config)
@@ -363,6 +367,7 @@ impl Default for NordVpnLiteConfig {
             http_certificate_file_path: None,
             enable_firewall: false,
             post_quantum: false,
+            killswitch: false,
         }
     }
 }
@@ -487,6 +492,7 @@ mod tests {
             http_certificate_file_path: None,
             enable_firewall: false,
             post_quantum: false,
+            killswitch: false,
         };
         {
             let json = r#"{
@@ -1312,5 +1318,33 @@ mod tests {
             nonexistent.exists(),
             "default config file should have been created"
         );
+    }
+
+    #[test]
+    fn test_config_killswitch() {
+        for killswitch in [true, false] {
+            let mut expected_config = NordVpnLiteConfig::default();
+            expected_config.killswitch = killswitch;
+
+            let json = format!(
+                r#"{{
+            "log_level": "Trace",
+            "log_file_path": "/var/log/nordvpnlite.log",
+            "auth_file_path": "/tmp/nordvpnlite-auth.json",
+            "adapter_type": "neptun",
+            "interface": {{
+                "name": "nlx",
+                "config_provider": "manual"
+            }},
+            "killswitch": {killswitch}
+            }}"#
+            );
+
+            assert_eq!(
+                expected_config,
+                serde_json::from_str(&json).unwrap(),
+                "Failed assertion for 'killswitch: {killswitch}'"
+            );
+        }
     }
 }

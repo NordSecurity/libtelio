@@ -3,7 +3,14 @@ import copy
 import pytest
 from contextlib import AsyncExitStack
 from pathlib import Path
-from tests.config import NLX_SERVER, PHOTO_ALBUM_IP, STUN_SERVER, WG_SERVER, WG_SERVER_2
+from tests.config import (
+    DNS_SERVER_1_IP,
+    NLX_SERVER,
+    PHOTO_ALBUM_IP,
+    STUN_SERVER,
+    WG_SERVER,
+    WG_SERVER_2,
+)
 from tests.helpers import setup_connections
 from tests.nordvpnlite import (
     Config,
@@ -225,11 +232,17 @@ async def test_nordvpnlite_vpn_connection(config: NordVpnLiteConfig) -> None:
             ), f"wrong public IP when connected to VPN {ip}"
 
 
-async def test_nordvpnlite_maintains_connectivity_while_connecting_to_vpn_server() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "killswitch",
+    [False, True],
+    ids=["killswitch-off", "killswitch-on"],
+)
+async def test_nordvpnlite_killswitch(
+    killswitch: bool,
+) -> None:
     async with AsyncExitStack() as exit_stack:
-        config = CONFIG_PRESETS[ConfigPresetName.DEFAULT]
+        config = copy.deepcopy(CONFIG_PRESETS[ConfigPresetName.DEFAULT])
+        config.killswitch = killswitch
         config.vpn = VPNConfig(
             server=VPNServer(
                 address="127.0.0.1", public_key=str(WG_SERVER["public_key"])
@@ -238,16 +251,86 @@ async def test_nordvpnlite_maintains_connectivity_while_connecting_to_vpn_server
         nordvpnlite = await NordVpnLite.new(exit_stack, config)
         await nordvpnlite.request_credentials_from_core()
 
-        await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
-        await query_dns(nordvpnlite.connection, "google.com", dns_server="10.0.80.82")
+        tcpdump_listening = asyncio.Event()
 
-        async with nordvpnlite.start():
-            await nordvpnlite.wait_for_vpn_connecting_state()
+        async def capture_stderr(output: str) -> None:
+            if "listening on" in output:
+                tcpdump_listening.set()
 
+        async with nordvpnlite.connection.create_process(
+            [
+                "tcpdump",
+                "--immediate-mode",
+                "-l",
+                "-n",
+                "-i",
+                "eth0",
+                f"(dst host {PHOTO_ALBUM_IP} and icmp) "
+                f"or (dst host {DNS_SERVER_1_IP} and udp dst port 53)",
+            ]
+        ).run(stderr_callback=capture_stderr) as tcp_dump:
+
+            async def check_markers_in_tcpdump(existing: int = 0) -> bool:
+                markers = ("ICMP echo request", f"{DNS_SERVER_1_IP}.53:")
+                for _ in range(10):
+                    captured = tcp_dump.get_stdout()[existing:]
+                    if all(marker in captured for marker in markers):
+                        return True
+                    await asyncio.sleep(0.5)
+                return False
+
+            await asyncio.wait_for(tcpdump_listening.wait(), timeout=10)
             await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
             await query_dns(
-                nordvpnlite.connection, "google.com", dns_server="10.0.80.82"
+                nordvpnlite.connection, "google.com", dns_server=DNS_SERVER_1_IP
             )
+            assert (
+                await check_markers_in_tcpdump()
+            ), "expected markers not found in tcpdump output"
+
+            async with nordvpnlite.start():
+                await nordvpnlite.wait_for_vpn_connecting_state()
+                await asyncio.sleep(1)
+                before = len(tcp_dump.get_stdout())
+
+                if killswitch:
+                    with pytest.raises(TimeoutError):
+                        await ping(nordvpnlite.connection, PHOTO_ALBUM_IP, timeout=5)
+                    with pytest.raises(ProcessExecError):
+                        await query_dns(
+                            nordvpnlite.connection,
+                            "google.com",
+                            dns_server=DNS_SERVER_1_IP,
+                        )
+                else:
+                    await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
+                    await query_dns(
+                        nordvpnlite.connection,
+                        "google.com",
+                        dns_server=DNS_SERVER_1_IP,
+                    )
+
+                if killswitch:
+                    for _ in range(10):
+                        captured = tcp_dump.get_stdout()[before:]
+                        if captured:
+                            assert False, "tcpdump output was not empty"
+                        await asyncio.sleep(0.5)
+                else:
+                    assert await check_markers_in_tcpdump(
+                        before
+                    ), "expected markers not found in tcpdump output"
+
+                nordvpnlite.config.config_data.vpn = VPNConfig(country="pl")
+                await nordvpnlite.save_config()
+                await nordvpnlite.reload()
+                await nordvpnlite.wait_for_vpn_connected_state()
+
+                await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
+                ip = await stun.get(nordvpnlite.connection, STUN_SERVER)
+                assert (
+                    ip == WG_SERVER["ipv4"]
+                ), f"wrong public IP when connected to VPN {ip}"
 
 
 @pytest.mark.parametrize(
