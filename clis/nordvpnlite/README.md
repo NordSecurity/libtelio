@@ -61,6 +61,10 @@ Currently supported configuration variables:
   * `recommended` - First server from the API recommendation list will be selected.
 * `post_quantum` - If `true`, use a post-quantum-secure (Kyber + X25519) key
   exchange. Defaults to `false`.
+* `killswitch` - If `true`, prevents traffic from flowing in case the VPN connection fails
+  or suddenly disappears. Defaults to `false`. Note: the killswitch is implemented with routing
+  rules, which means that setting the killswitch to `true` is a no-op in case `config_provider`
+  is set to `manual`.
 * `log_level` - filters the logged messages by priority, possible levels:
   * `error`
   * `warn`

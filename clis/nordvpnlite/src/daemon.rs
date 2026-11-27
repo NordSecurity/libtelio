@@ -168,9 +168,11 @@ impl TelioContext {
             features.firewall = Some(Default::default());
         }
 
+        let killswitch = config.killswitch;
         let handle_event = move |event: Box<Event>| {
             if let Event::Node { body } = event.as_ref() {
-                if body.state == NodeState::Connected
+                if !killswitch
+                    && body.state == NodeState::Connected
                     && body.is_exit
                     && command_tx
                         .blocking_send(TelioTaskCmd::SetExitRoutes(body.public_key))
@@ -263,6 +265,26 @@ impl TelioContext {
         }
         Ok(())
     }
+
+    /// Set exit routes based on a pre-configured exit node. If interface configuration
+    /// is set to manual, this function is essentially a no-op.
+    ///
+    /// # Parameters
+    /// - `pubkey`: if provided, exit routes will only be set if it matches the public key of the
+    ///   pre-configured exit node
+    fn set_exit_routes(&mut self, pubkey: Option<PublicKey>) -> Result<(), NordVpnLiteError> {
+        if let Some(ExitNodeConfig { endpoint, dns, .. }) = self.requested_exit_node.as_ref() {
+            if pubkey.is_none_or(|pubkey| endpoint.public_key == pubkey) {
+                self.interface_config_provider
+                    .set_exit_routes(&endpoint.address, dns)
+                    .inspect_err(|e| {
+                        error!("Failed to set routes for exit routing with error '{e:?}'")
+                    })?;
+                self.requested_exit_node = None;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl TelioTaskCmd {
@@ -281,20 +303,9 @@ impl TelioTaskCmd {
                 }
                 Ok(TelioTaskOutcome::Continue)
             }
-            TelioTaskCmd::SetExitRoutes(pubkey) => {
-                if let Some(ExitNodeConfig { endpoint, dns, .. }) = ctx.requested_exit_node.as_ref()
-                {
-                    if endpoint.public_key == pubkey {
-                        ctx.interface_config_provider
-                            .set_exit_routes(&endpoint.address, dns)
-                            .inspect_err(|e| {
-                                error!("Failed to set routes for exit routing with error '{e:?}'")
-                            })?;
-                        ctx.requested_exit_node = None;
-                    }
-                }
-                Ok(TelioTaskOutcome::Continue)
-            }
+            TelioTaskCmd::SetExitRoutes(pubkey) => ctx
+                .set_exit_routes(Some(pubkey))
+                .map(|_| TelioTaskOutcome::Continue),
             TelioTaskCmd::ConnectToExitNode(exit_node) => {
                 let endpoint = SocketAddr::new(
                     exit_node.endpoint.address,
@@ -319,6 +330,11 @@ impl TelioTaskCmd {
                     ctx.telio.connect_exit_node(config)
                 };
 
+                if ctx.config.killswitch {
+                    ctx.requested_exit_node = Some(exit_node.clone());
+                    ctx.set_exit_routes(None)?;
+                }
+
                 match connect_result {
                     Ok(_) => {
                         info!(
@@ -327,14 +343,15 @@ impl TelioTaskCmd {
                             exit_node.endpoint.public_key,
                             exit_node.endpoint.hostname.as_deref().unwrap_or_default()
                         );
+                        if !ctx.config.killswitch {
+                            ctx.requested_exit_node = Some(exit_node.clone());
+                        }
                         let external_nodes = ctx.telio.external_nodes()?;
-                        let exit_node_config = exit_node.clone();
                         let exit_node =
                             external_nodes.iter().find(|node| node.is_exit).map(|node| {
                                 ExitNodeStatus::from_node(node, exit_node.endpoint.hostname)
                             });
                         ctx.exit_node = exit_node;
-                        ctx.requested_exit_node = Some(exit_node_config);
                     }
                     Err(e) => {
                         error!("Failed to connect to VPN with error: {e:?}");
