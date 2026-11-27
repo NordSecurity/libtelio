@@ -1298,7 +1298,7 @@ impl Runtime {
             .enable_dynamic_wg_nt_control
             .then(|| meshnet_on_checker(meshnet_on.clone()));
 
-        let (last_handshake_ages_tx, _last_handshake_ages_rx) =
+        let (last_handshake_ages_tx, last_handshake_ages_rx) =
             tokio::sync::watch::channel(wg::HandshakeAges::default());
 
         // tests runtime use wg::MockedAdapter
@@ -1456,6 +1456,7 @@ impl Runtime {
             features.post_quantum_vpn,
             socket_pool.clone(),
             post_quantum.tx,
+            last_handshake_ages_rx,
         );
 
         let polling_interval = interval(Duration::from_secs(5));

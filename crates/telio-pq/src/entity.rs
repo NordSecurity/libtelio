@@ -1,12 +1,14 @@
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
+use tokio::task::JoinHandle;
 
 use telio_model::features::FeaturePostQuantumVPN;
 use telio_task::io::chan;
-use telio_utils::telio_log_debug;
+use telio_utils::{telio_log_debug, telio_log_warn};
 
 // This constant is based on section 6.1 of the wireguard whitepaper
 // It is the amount of time that has to happen since the last handshake before a connection is abandoned
@@ -28,7 +30,18 @@ pub struct Entity {
     features: FeaturePostQuantumVPN,
     sockets: Arc<telio_sockets::SocketPool>,
     chan: chan::Tx<super::Event>,
-    peer: Mutex<Option<Peer>>,
+    peer: Arc<Mutex<Option<Peer>>>,
+    rekey_event: Arc<tokio::sync::Notify>,
+    /// Starts PQ rekeys after WireGuard handshakes, with `rekey_attached_to_wg_handshake`
+    rekey_trigger_task: Option<JoinHandle<()>>,
+}
+
+impl Drop for Entity {
+    fn drop(&mut self) {
+        if let Some(task) = &self.rekey_trigger_task {
+            task.abort();
+        }
+    }
 }
 
 impl crate::PostQuantum for Entity {
@@ -41,17 +54,72 @@ impl crate::PostQuantum for Entity {
     }
 }
 
+async fn filter(
+    pq_peer: Arc<Mutex<Option<Peer>>>,
+    mut last_handshake_ages: tokio::sync::watch::Receiver<
+        HashMap<telio_model::PublicKey, Option<Duration>>,
+    >,
+    threshold: Duration,
+    rekey_notify: Arc<tokio::sync::Notify>,
+) {
+    let mut last_below = true;
+
+    loop {
+        if last_handshake_ages.changed().await.is_err() {
+            telio_log_debug!("WireGuard handshake times channel closed, stopping PQ rekey trigger");
+            break;
+        }
+        let ages: HashMap<_, _> = last_handshake_ages.borrow().clone();
+        let pq_pubkey = pq_peer.lock().as_ref().map(|p| p.pubkey);
+
+        for (pk, age) in ages {
+            if Some(pk) == pq_pubkey {
+                if let Some(age) = age {
+                    if age > threshold {
+                        if last_below {
+                            rekey_notify.notify_waiters();
+                        }
+                        last_below = false
+                    }
+                    if age <= threshold && !last_below {
+                        last_below = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl Entity {
     pub fn new(
-        features: FeaturePostQuantumVPN,
+        mut features: FeaturePostQuantumVPN,
         sockets: Arc<telio_sockets::SocketPool>,
         chan: chan::Tx<super::Event>,
+        last_handshake_ages: tokio::sync::watch::Receiver<
+            HashMap<telio_model::PublicKey, Option<Duration>>,
+        >,
     ) -> Self {
+        let peer = Arc::new(Mutex::new(None));
+        let rekey_event = Arc::new(tokio::sync::Notify::new());
+        if features.rekey_interval_s == 0 {
+            telio_log_warn!("rekey_interval_s is 0, bumping to 1");
+            features.rekey_interval_s = 1;
+        }
+        let rekey_trigger_task = features.rekey_attached_to_wg_handshake.then(|| {
+            tokio::spawn(filter(
+                peer.clone(),
+                last_handshake_ages,
+                Duration::from_secs(features.rekey_interval_s.into()),
+                rekey_event.clone(),
+            ))
+        });
         Self {
             features,
             sockets,
             chan,
-            peer: Mutex::new(None),
+            peer,
+            rekey_event,
+            rekey_trigger_task,
         }
     }
 
@@ -139,6 +207,7 @@ impl Entity {
                 p.pubkey,
                 &self.features,
                 p.pq_upgrader_ip,
+                self.rekey_event.clone(),
             );
         }
     }
@@ -202,6 +271,7 @@ impl Entity {
                 peer,
                 &self.features,
                 pq_upgrader_ip,
+                self.rekey_event.clone(),
             ),
             keys: None,
             last_key_fetch_ts: None,
