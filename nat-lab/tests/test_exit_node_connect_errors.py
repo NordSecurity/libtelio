@@ -1,5 +1,6 @@
 import pytest
 from dataclasses import dataclass
+from natlab import ping
 from tests import config
 from tests.helpers import Environment, SetupParameters
 from tests.helpers_vpn import connect_vpn
@@ -8,7 +9,6 @@ from tests.mesh_api import Node
 from tests.uniffi.libtelio_proxy import LibtelioError
 from tests.utils.bindings import TelioAdapterType
 from tests.utils.connection import ConnectionTag
-from tests.utils.ping import ping
 from typing import Awaitable, Callable, List
 
 ALPHA_SETUP_PARAMS = [
