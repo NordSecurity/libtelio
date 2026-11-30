@@ -1,10 +1,7 @@
-import platform
 import random
-from abc import ABC, abstractmethod
 from enum import Enum, auto
 from tests.utils.logger import log
-from tests.utils.process import Process
-from typing import List, Set
+from typing import Set
 
 
 class ConnectionTag(Enum):
@@ -75,46 +72,21 @@ class ConnectionTag(Enum):
 EPHEMERAL_SETUP_SET: Set[ConnectionTag] = set()
 
 
-class TargetOS(Enum):
-    Linux = auto()
-    Windows = auto()
-    Mac = auto()
-    Android = auto()
-
-    @staticmethod
-    def local():
-        system = platform.system()
-        if system == "Windows":
-            return TargetOS.Windows
-        if system == "Linux":
-            return TargetOS.Linux
-        if system == "Darwin":
-            return TargetOS.Mac
-        raise ValueError(f"{system} is not supported")
+# the single vocabulary type, shared with natlab: framework code compares
+# `connection.target_os == TargetOS.Mac`, and a second enum class of the same
+# shape silently fails every such comparison
+from natlab.connection import (  # noqa: E402  # isort: skip
+    Connection as NatlabConnection,
+    TargetOS,
+)
 
 
-class Connection(ABC):
-    _target_os: TargetOS
+class Connection(NatlabConnection):
     _tag: ConnectionTag
 
     def __init__(self, target_os: TargetOS, tag: ConnectionTag) -> None:
-        self._target_os = target_os
+        super().__init__(target_os, tag.name)
         self._tag = tag
-
-    @abstractmethod
-    def create_process(
-        self, command: List[str], kill_id=None, term_type=None, quiet=False
-    ) -> "Process":
-        pass
-
-    @property
-    def target_os(self) -> TargetOS:
-        return self._target_os
-
-    @target_os.setter
-    def target_os(self, target_os: TargetOS) -> None:
-        assert self.target_os
-        self._target_os = target_os
 
     @property
     def tag(self) -> ConnectionTag:
@@ -124,22 +96,7 @@ class Connection(ABC):
     def tag(self, tag: ConnectionTag) -> None:
         assert tag
         self._tag = tag
-
-    @abstractmethod
-    async def download(self, remote_path: str, local_path: str) -> None:
-        pass
-
-    @abstractmethod
-    async def upload_file(self, local_file_path: str, remote_file_path: str) -> None:
-        pass
-
-    @abstractmethod
-    async def get_ip_address(self) -> tuple[str, str]:
-        ip = "127.0.0.1"
-        return (ip, ip)
-
-    async def mapped_ports(self) -> tuple[str, str]:
-        return ("0", "0")
+        self._name = tag.name
 
     async def restore_ip_tables(self) -> None:
         pass

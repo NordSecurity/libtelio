@@ -4,11 +4,10 @@ from aiodocker import Docker
 from aiodocker.containers import DockerContainer
 from asyncio import to_thread
 from contextlib import asynccontextmanager
-from logging import DEBUG, INFO
 from subprocess import run, DEVNULL
 from tests.utils.logger import log
 from tests.utils.process import AdbProcess, DockerProcess, Process
-from typing import List, AsyncIterator
+from typing import Dict, List, Optional, AsyncIterator
 from uuid import uuid4
 
 # The emulator AVD is named "natlab" in the android-emulator-docker image; adb
@@ -143,14 +142,16 @@ class AdbConnection(Connection):
         ).execute()
 
     def create_process(
-        self, command: List[str], kill_id=None, term_type=None, quiet=False
+        self,
+        command: List[str],
+        kill_id: Optional[str] = None,
+        term_type: Optional[str] = None,
+        quiet: bool = False,
+        env: Optional[Dict[str, str]] = None,
     ) -> "Process":
-        log.log(
-            DEBUG if quiet else INFO,
-            "[%s] Executing %s",
-            self.tag.name,
-            " ".join(command),
-        )
+        if env:
+            raise NotImplementedError("per-process env is not supported")
+        self._log_exec(command, quiet)
         # AdbProcess wraps this into `adb shell su 0 ...`; Termux's bin is added
         # to PATH so baked tools (tcpdump, stunclient) resolve by bare name.
         return AdbProcess(
