@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the tests whose durations are new or changed against the published file.
 
-    natlab_durations_delta.py compiled_test_durations.json shard_durations.json out.json
+natlab_durations_delta.py compiled_test_durations.json shard_durations.json out.json
 """
 
 import json
