@@ -4,12 +4,11 @@ from aiodocker import Docker
 from aiodocker.containers import DockerContainer
 from asyncio import to_thread
 from contextlib import asynccontextmanager
-from logging import DEBUG, INFO
 from subprocess import run, DEVNULL
 from tests.config import LINUX_INTERFACE_NAME
 from tests.utils.logger import log
 from tests.utils.process import Process, DockerProcess, ProcessExecError
-from typing import List, Type, Dict, AsyncIterator
+from typing import List, Optional, Type, Dict, AsyncIterator
 from typing_extensions import Self
 from uuid import uuid4
 
@@ -178,22 +177,22 @@ class DockerConnection(Connection):
         )
 
     def create_process(
-        self, command: List[str], kill_id=None, term_type=None, quiet=False
+        self,
+        command: List[str],
+        kill_id: Optional[str] = None,
+        term_type: Optional[str] = None,
+        quiet: bool = False,
+        env: Optional[Dict[str, str]] = None,
     ) -> "Process":
-        process = DockerProcess(
+        if env:
+            raise NotImplementedError("per-process env is not supported")
+        self._log_exec(command, quiet)
+        return DockerProcess(
             self._container,
             container_id(self.tag),
             command,
             kill_id,
         )
-
-        if not quiet:
-            log_level = INFO
-        else:
-            log_level = DEBUG
-        log.log(log_level, "[%s] Executing %s", self.tag.name, " ".join(command))
-
-        return process
 
     async def get_ip_address(self) -> tuple[str, str]:
         details = await self._container.show()
