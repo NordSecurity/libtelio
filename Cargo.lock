@@ -2835,7 +2835,7 @@ dependencies = [
 [[package]]
 name = "neptun"
 version = "2.2.3"
-source = "git+https://github.com/NordSecurity/neptun.git?rev=41d7b9c70af98e4ff6610384bb933dd3d4c6a0d6#41d7b9c70af98e4ff6610384bb933dd3d4c6a0d6"
+source = "git+https://github.com/NordSecurity/neptun.git?rev=e46df96237c0daa3034b927d808ab64f28bb29e9#e46df96237c0daa3034b927d808ab64f28bb29e9"
 dependencies = [
  "aead 0.6.1",
  "base64 0.23.1",
