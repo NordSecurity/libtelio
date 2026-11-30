@@ -143,15 +143,6 @@ module = ["natlab", "natlab.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# natlab's tools are typed against its own Connection ABC, which the connections here
-# are duck-compatible with but not subclasses of. Following them reports every call
-# site instead of the bug this guard is for: a second local class of the same shape as
-# one of natlab's vocabulary types, which the followed natlab.connection and
-# natlab.process do catch
-module = ["natlab.tools.*", "natlab.lab", "natlab.testing", "natlab.service"]
-follow_imports = "skip"
-
-[[tool.mypy.overrides]]
 module = "scapy.*"
 ignore_missing_imports = true
 # scapy populates scapy.all dynamically and ships imperfect type hints, so
