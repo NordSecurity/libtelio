@@ -174,7 +174,7 @@ url = "2.5"
 uuid = { version = "1.23", features = ["v4"] }
 wireguard-uapi = { git = "https://github.com/NordSecurity/wireguard-uapi-rs.git", rev = "6ca9ce8b16a308c51d617c7235d602245ce9b7a0", features = ["ciphers_extension", "xplatform", "zeroize"], default-features = false  }
 winapi = { version = "0.3", features = ["netioapi", "ws2def", "cfgmgr32", "setupapi", "winreg", "iphlpapi", "errhandlingapi", "ifdef"] }
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
   "Win32_Networking_WinSock",
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
