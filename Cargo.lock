@@ -2798,6 +2798,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -2828,7 +2829,7 @@ dependencies = [
  "futures",
  "interprocess",
  "ipnet",
- "nix 0.31.4",
+ "nix 0.32.0",
  "rand 0.10.4",
  "regex-lite",
  "reqwest 0.13.5",
@@ -4798,7 +4799,7 @@ dependencies = [
  "libc",
  "mockall",
  "neptun",
- "nix 0.31.4",
+ "nix 0.32.0",
  "pnet_packet",
  "rand 0.10.4",
  "rand_core_compat",
@@ -5094,7 +5095,7 @@ dependencies = [
  "mockall",
  "neptun",
  "network-framework-sys",
- "nix 0.31.4",
+ "nix 0.32.0",
  "objc2",
  "objc2-foundation",
  "once_cell",
@@ -5237,7 +5238,7 @@ dependencies = [
  "libc",
  "mockall",
  "neptun",
- "nix 0.31.4",
+ "nix 0.32.0",
  "ntest",
  "num_cpus",
  "pretty_assertions",
