@@ -128,7 +128,7 @@ mockall = "0.15"
 mockall_double = "0.3.1"
 modifier = "0.1.0"
 nat-detect = { git = "https://github.com/NordSecurity/nat-detect.git", tag = "v0.1.10", default-features = false }
-nix = { version = "0.31.3", features = ["fs", "socket", "uio", "net"] }
+nix = { version = "0.32.0", features = ["fs", "socket", "uio", "net"] }
 ntest = "0.10"
 num_cpus = "1"
 num_enum = "0.7"
