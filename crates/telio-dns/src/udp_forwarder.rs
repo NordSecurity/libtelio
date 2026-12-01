@@ -43,7 +43,8 @@ macro_rules! send_channel_response {
 /// DNS query forwarder bound to the tunnel interface
 ///
 /// Forwards raw DNS queries to upstream resolvers.
-/// Next upstream resolver is tried if sending fails or no response is received after `timeout`.
+/// Next upstream resolver is tried if sending fails or no response is received after `upstream_timeout`.
+/// The query is given up after `query_timeout`.
 #[derive(Clone, Debug)]
 pub(crate) struct UdpForwarder {
     tx: mpsc::Sender<ForwardQuery>,
@@ -84,8 +85,10 @@ struct PendingQuery {
     sent_to: SocketAddr,
     /// Channel to send the response back to the caller
     respond_to: oneshot::Sender<Result<UpstreamReply, ForwardError>>,
-    /// Instant when request times out
-    deadline: Instant,
+    /// Instant when the current upstream times out
+    upstream_deadline: Instant,
+    /// Instant when the query is given up
+    query_deadline: Instant,
 }
 
 /// Extract the 16-bit transaction ID of a DNS packet
@@ -120,11 +123,16 @@ fn allocate_id(pending: &HashMap<u16, PendingQuery>, next_id: &mut u16) -> Optio
     None
 }
 
+fn upstream_deadline(upstream_timeout: Duration, query_deadline: Instant) -> Instant {
+    (Instant::now() + upstream_timeout).min(query_deadline)
+}
+
 impl UdpForwarder {
     /// Create a new DNS forwarder
     pub(crate) async fn new(
         upstreams: Arc<Mutex<UpstreamList>>,
-        timeout: Duration,
+        upstream_timeout: Duration,
+        query_timeout: Duration,
     ) -> Result<Self, ForwardError> {
         let socket = Arc::new(UdpSocket::bind("0.0.0.0:0").await?);
 
@@ -132,7 +140,13 @@ impl UdpForwarder {
 
         let (tx, rx) = mpsc::channel(CHANNEL_SIZE);
 
-        tokio::spawn(Self::run(socket, rx, upstreams, timeout));
+        tokio::spawn(Self::run(
+            socket,
+            rx,
+            upstreams,
+            upstream_timeout,
+            query_timeout,
+        ));
 
         Ok(UdpForwarder { tx })
     }
@@ -170,7 +184,8 @@ impl UdpForwarder {
         socket: Arc<UdpSocket>,
         mut rx: mpsc::Receiver<ForwardQuery>,
         upstreams: Arc<Mutex<UpstreamList>>,
-        timeout: Duration,
+        upstream_timeout: Duration,
+        query_timeout: Duration,
     ) {
         telio_log_debug!("Forwarder starting");
         let mut recv_buf = vec![0u8; FORWARDER_BUFFER_SIZE];
@@ -189,7 +204,8 @@ impl UdpForwarder {
                                 &socket,
                                 forward_msg,
                                 &upstreams,
-                                timeout,
+                                upstream_timeout,
+                                query_timeout,
                                 &mut pending,
                                 &mut next_id,
                             ).await;
@@ -216,7 +232,7 @@ impl UdpForwarder {
 
                             match recv_buf.get_mut(..n) {
                                 Some(response_bytes) => {
-                                    Self::handle_response(response_bytes, src, timeout, &mut pending);
+                                    Self::handle_response(response_bytes, src, upstream_timeout, &mut pending);
                                 }
                                 None =>  {
                                     telio_log_debug!("Failed to receive from upstream resolver, size overflow: {n}");
@@ -238,7 +254,7 @@ impl UdpForwarder {
                     Self::handle_timeouts(
                         &socket,
                         &upstreams,
-                        timeout,
+                        upstream_timeout,
                         &mut pending,
                     ).await;
                 }
@@ -254,7 +270,7 @@ impl UdpForwarder {
 
     /// Return the earliest deadline
     fn next_deadline(pending: &HashMap<u16, PendingQuery>) -> Option<Instant> {
-        pending.values().map(|e| e.deadline).min()
+        pending.values().map(|e| e.upstream_deadline).min()
     }
 
     /// Handle new query
@@ -262,7 +278,8 @@ impl UdpForwarder {
         socket: &UdpSocket,
         msg: ForwardQuery,
         upstreams: &Arc<Mutex<UpstreamList>>,
-        timeout: Duration,
+        upstream_timeout: Duration,
+        query_timeout: Duration,
         pending: &mut HashMap<u16, PendingQuery>,
         next_id: &mut u16,
     ) {
@@ -291,6 +308,7 @@ impl UdpForwarder {
             }
         };
 
+        let query_deadline = Instant::now() + query_timeout;
         pending.insert(
             internal_id,
             PendingQuery {
@@ -299,7 +317,8 @@ impl UdpForwarder {
                 upstream_cursor,
                 sent_to: upstream_addr,
                 respond_to: msg.respond_to,
-                deadline: Instant::now() + timeout,
+                upstream_deadline: upstream_deadline(upstream_timeout, query_deadline),
+                query_deadline,
             },
         );
     }
@@ -323,7 +342,7 @@ impl UdpForwarder {
     fn handle_response(
         response_bytes: &mut [u8],
         src: SocketAddr,
-        timeout: Duration,
+        upstream_timeout: Duration,
         pending: &mut HashMap<u16, PendingQuery>,
     ) {
         let internal_id = match get_dns_id(response_bytes) {
@@ -371,7 +390,7 @@ impl UdpForwarder {
             UpstreamReply::Truncated {
                 reply: response_bytes.to_vec(),
                 upstream: entry.sent_to,
-                deadline: Instant::now() + timeout,
+                deadline: upstream_deadline(upstream_timeout, entry.query_deadline),
             }
         } else {
             UpstreamReply::Answer(response_bytes.to_vec())
@@ -383,7 +402,7 @@ impl UdpForwarder {
     async fn handle_timeouts(
         socket: &UdpSocket,
         upstreams: &Arc<Mutex<UpstreamList>>,
-        timeout: Duration,
+        upstream_timeout: Duration,
         pending: &mut HashMap<u16, PendingQuery>,
     ) {
         let now = Instant::now();
@@ -391,7 +410,7 @@ impl UdpForwarder {
             .iter()
             .filter_map(|(&id, entry)| {
                 let closed = entry.respond_to.is_closed();
-                (entry.deadline <= now || closed).then_some((id, closed))
+                (entry.upstream_deadline <= now || closed).then_some((id, closed))
             })
             .collect();
 
@@ -410,6 +429,12 @@ impl UdpForwarder {
                 continue;
             }
 
+            if entry.query_deadline <= now {
+                telio_log_debug!("Query timed out for request: {internal_id}");
+                send_channel_response!(entry.respond_to, Err(ForwardError::Timeout));
+                continue;
+            }
+
             match Self::send_to_next_upstream(
                 socket,
                 upstreams,
@@ -422,7 +447,8 @@ impl UdpForwarder {
                     telio_log_debug!(
                         "Upstream timed out for request: {internal_id}, trying next: {next_upstream}"
                     );
-                    entry.deadline = Instant::now() + timeout;
+                    entry.upstream_deadline =
+                        upstream_deadline(upstream_timeout, entry.query_deadline);
                     entry.sent_to = next_upstream;
                     pending.insert(internal_id, entry);
                 }
@@ -474,7 +500,7 @@ impl UdpForwarder {
 pub(crate) mod tests {
     use super::*;
     use crate::{
-        nameserver::QUERY_TIMEOUT,
+        nameserver::{TOTAL_QUERY_TIMEOUT, UPSTREAM_TIMEOUT},
         packet_encoder::DNS_HEADER_OFFSET,
         tcp_fallback::tests::{frame, read_frame, spawn_tcp_stub, TcpStubBehavior},
         upstream::tests::upstream_addr,
@@ -612,19 +638,37 @@ pub(crate) mod tests {
         (addr, handle)
     }
 
-    /// Forwarder with default QUERY_TIMEOUT preloaded with `addrs`
+    /// Forwarder with default UPSTREAM_TIMEOUT preloaded with `addrs`
     async fn new_forwarder(addrs: Vec<SocketAddr>) -> (UdpForwarder, Arc<Mutex<UpstreamList>>) {
-        new_forwarder_with_timeout(addrs, QUERY_TIMEOUT).await
+        new_forwarder_with_timeout(addrs, UPSTREAM_TIMEOUT).await
     }
 
     async fn new_forwarder_with_timeout(
         addrs: Vec<SocketAddr>,
-        timeout: Duration,
+        upstream_timeout: Duration,
+    ) -> (UdpForwarder, Arc<Mutex<UpstreamList>>) {
+        new_forwarder_with_query_timeout(addrs, upstream_timeout, TOTAL_QUERY_TIMEOUT).await
+    }
+
+    async fn new_forwarder_with_query_timeout(
+        addrs: Vec<SocketAddr>,
+        upstream_timeout: Duration,
+        query_timeout: Duration,
     ) -> (UdpForwarder, Arc<Mutex<UpstreamList>>) {
         let upstreams = Arc::new(Mutex::new(UpstreamList::default()));
         upstreams.lock().await.set(addrs);
-        let forwarder = UdpForwarder::new(upstreams.clone(), timeout).await.unwrap();
+        let forwarder = UdpForwarder::new(upstreams.clone(), upstream_timeout, query_timeout)
+            .await
+            .unwrap();
         (forwarder, upstreams)
+    }
+
+    /// Run one test query, return its result and how long it took
+    async fn timed_query(forwarder: &UdpForwarder) -> (Result<Vec<u8>, ForwardError>, Duration) {
+        let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
+        let start = Instant::now();
+        let result = forwarder.query(&request).await;
+        (result, start.elapsed())
     }
 
     fn dummy_pending() -> PendingQuery {
@@ -634,7 +678,8 @@ pub(crate) mod tests {
             upstream_cursor: UpstreamList::default().new_cursor(),
             sent_to: SocketAddr::from((Ipv4Addr::LOCALHOST, DNS_PORT)),
             respond_to: oneshot::channel().0,
-            deadline: Instant::now(),
+            upstream_deadline: Instant::now(),
+            query_deadline: Instant::now(),
         }
     }
 
@@ -1176,5 +1221,65 @@ pub(crate) mod tests {
         let result = query_handle.await.unwrap().unwrap();
         assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
         assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+    }
+
+    #[tokio::test]
+    async fn upstream_changes_cannot_outlast_query_timeout() {
+        const PER_UPSTREAM: Duration = Duration::from_millis(50);
+        const TOTAL: Duration = Duration::from_millis(200);
+        const FLAP_PERIOD: Duration = Duration::from_millis(20);
+        const GUARD: Duration = Duration::from_secs(1);
+        // Bound and never read
+        let hole_a = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let hole_b = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr_a = hole_a.local_addr().unwrap();
+        let addr_b = hole_b.local_addr().unwrap();
+        let (forwarder, upstreams) =
+            new_forwarder_with_query_timeout(vec![addr_a], PER_UPSTREAM, TOTAL).await;
+        let flapper = tokio::spawn(async move {
+            for &addr in [addr_b, addr_a].iter().cycle() {
+                tokio::time::sleep(FLAP_PERIOD).await;
+                upstreams.lock().await.set(vec![addr]);
+            }
+        });
+
+        let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
+        let result = tokio::time::timeout(GUARD, forwarder.query(&request)).await;
+        flapper.abort();
+
+        assert!(
+            matches!(result, Ok(Err(ForwardError::Timeout))),
+            "{:?}",
+            result
+        );
+    }
+
+    #[tokio::test]
+    async fn tcp_fallback_is_cut_at_query_timeout() {
+        const PER_UPSTREAM: Duration = Duration::from_millis(500);
+        const TOTAL: Duration = Duration::from_millis(600);
+        let (blackhole_addr, _blackhole) = spawn_stub(StubBehavior::BlackHole).await;
+        let (truncating_addr, _udp, _tcp) =
+            spawn_udp_tcp_stub(StubBehavior::EchoTruncated, TcpStubBehavior::Stall).await;
+        let (forwarder, _upstreams) = new_forwarder_with_query_timeout(
+            vec![blackhole_addr, truncating_addr],
+            PER_UPSTREAM,
+            TOTAL,
+        )
+        .await;
+
+        let (result, elapsed) = timed_query(&forwarder).await;
+
+        let reply = result.unwrap();
+        assert!(
+            is_truncated(&reply),
+            "client still gets the truncated reply"
+        );
+        assert!(elapsed >= TOTAL, "{:?}", elapsed);
+        assert!(
+            elapsed < 2 * PER_UPSTREAM,
+            "TCP fallback not cut at the query deadline: {:?}",
+            elapsed
+        );
     }
 }
