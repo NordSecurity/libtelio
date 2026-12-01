@@ -18,6 +18,8 @@ ignore = [
     "RUSTSEC-2026-0163", # pqcrypto-internals is unmaintained
     "RUSTSEC-2026-0173", # proc-macro-error2 is unmaintained
     "RUSTSEC-2026-0374", # basic-toml is unmaintained
+    "RUSTSEC-2026-0441", # pin-utils is unmaintained
+    "RUSTSEC-2026-0620", # curve25519-dalek 4.x AVX-512 backend, only enabled on nightly
 ]
 
 
