@@ -101,7 +101,7 @@ pub(crate) async fn tcp_fallback(
 pub(crate) mod tests {
     use super::*;
     use crate::{
-        nameserver::QUERY_TIMEOUT,
+        nameserver::UPSTREAM_TIMEOUT,
         packet_encoder::DNS_HEADER_OFFSET,
         udp_forwarder::tests::{
             make_dns_packet, set_tc, BLACKHOLE_QUERY_TIMEOUT, TEST_DNS_PAYLOAD, TEST_PACKET_ID,
@@ -206,7 +206,7 @@ pub(crate) mod tests {
 
     async fn fallback_with(behavior: TcpStubBehavior) -> Result<Vec<u8>, TcpFallbackError> {
         let (addr, _stub) = tcp_stub(behavior).await;
-        tcp_fallback(addr, &fallback_query(), Instant::now() + QUERY_TIMEOUT).await
+        tcp_fallback(addr, &fallback_query(), Instant::now() + UPSTREAM_TIMEOUT).await
     }
 
     #[test]
@@ -297,7 +297,7 @@ pub(crate) mod tests {
     async fn tcp_fallback_sends_framed_query() {
         let (addr, stub) = tcp_stub(TcpStubBehavior::Echo { pad_to: 0 }).await;
 
-        tcp_fallback(addr, &fallback_query(), Instant::now() + QUERY_TIMEOUT)
+        tcp_fallback(addr, &fallback_query(), Instant::now() + UPSTREAM_TIMEOUT)
             .await
             .unwrap();
 

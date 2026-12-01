@@ -48,7 +48,9 @@ const MAX_CONCURRENT_QUERIES: usize = 256;
 const IDLE_TIME: Duration = Duration::from_secs(1);
 
 /// Timeout for one upstream DNS query attempt
-pub(crate) const QUERY_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(2);
+/// Time after which a forwarded DNS query is given up, across all upstreams
+pub(crate) const TOTAL_QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Error)]
 enum PacketError {
@@ -180,7 +182,7 @@ impl LocalNameServer {
     ) -> DnsResult<Arc<RwLock<Self>>> {
         let upstreams = Arc::new(Mutex::new(UpstreamList::default()));
         let raw_forwarder: Option<UdpForwarder> = if use_raw_forwarder {
-            Some(UdpForwarder::new(upstreams.clone(), QUERY_TIMEOUT).await?)
+            Some(UdpForwarder::new(upstreams.clone(), UPSTREAM_TIMEOUT, TOTAL_QUERY_TIMEOUT).await?)
         } else {
             None
         };
