@@ -179,7 +179,7 @@ windows = { version = "0.62.2", features = [
 ] }
 winreg = "0.56.0"
 
-neptun = { git = "https://github.com/NordSecurity/neptun.git", rev = "e46df96237c0daa3034b927d808ab64f28bb29e9", features = [
+neptun = { git = "https://github.com/NordSecurity/neptun.git", rev = "a14240e5cdcd63dd54937d3d8c36643cc9fabae1", features = [
   "device",
 ] }
 x25519-dalek = { version = "2.0.1", features = [

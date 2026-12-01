@@ -1899,7 +1899,7 @@ dependencies = [
  "ipconfig",
  "lru-cache",
  "once_cell",
- "parking_lot 0.12.5",
+ "parking_lot",
  "rand 0.9.5",
  "resolv-conf",
  "serde",
@@ -2593,15 +2593,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lock_api"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
-dependencies = [
- "scopeguard",
-]
-
-[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2811,7 +2802,7 @@ dependencies = [
  "linux-raw-sys 0.12.1",
  "log",
  "neli-proc-macros 0.2.2",
- "parking_lot 0.12.5",
+ "parking_lot",
  "tokio",
 ]
 
@@ -2844,7 +2835,7 @@ dependencies = [
 [[package]]
 name = "neptun"
 version = "2.2.3"
-source = "git+https://github.com/NordSecurity/neptun.git?rev=e46df96237c0daa3034b927d808ab64f28bb29e9#e46df96237c0daa3034b927d808ab64f28bb29e9"
+source = "git+https://github.com/NordSecurity/neptun.git?rev=a14240e5cdcd63dd54937d3d8c36643cc9fabae1#a14240e5cdcd63dd54937d3d8c36643cc9fabae1"
 dependencies = [
  "aead 0.6.1",
  "base64 0.23.1",
@@ -2856,7 +2847,7 @@ dependencies = [
  "ip_network_table",
  "libc",
  "nix 0.31.4",
- "parking_lot 0.13.0",
+ "parking_lot",
  "rand_core 0.6.4",
  "ring",
  "socket2",
@@ -3209,18 +3200,8 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api 0.4.14",
- "parking_lot_core 0.9.12",
-]
-
-[[package]]
-name = "parking_lot"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
-dependencies = [
- "lock_api 0.5.0",
- "parking_lot_core 0.10.0",
+ "lock_api",
+ "parking_lot_core",
 ]
 
 [[package]]
@@ -3231,19 +3212,7 @@ checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
- "redox_syscall 0.5.18",
- "smallvec",
- "windows-link",
-]
-
-[[package]]
-name = "parking_lot_core"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
-dependencies = [
- "libc",
- "redox_syscall 0.9.5",
+ "redox_syscall",
  "smallvec",
  "windows-link",
 ]
@@ -3905,15 +3874,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "redox_syscall"
-version = "0.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
-dependencies = [
- "bitflags",
-]
-
-[[package]]
 name = "redox_users"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4482,7 +4442,7 @@ dependencies = [
  "futures-util",
  "log",
  "once_cell",
- "parking_lot 0.12.5",
+ "parking_lot",
  "serial_test_derive",
 ]
 
@@ -4788,7 +4748,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "30498e9c9feba213c3df6ed675bdf75519ccbee493517e7225305898c86cac05"
 dependencies = [
  "hex",
- "parking_lot 0.12.5",
+ "parking_lot",
  "pnet_packet 0.34.0",
  "rand 0.9.5",
  "socket2",
@@ -4904,7 +4864,7 @@ dependencies = [
  "dirs",
  "hex",
  "ipnet",
- "parking_lot 0.12.5",
+ "parking_lot",
  "regex-lite",
  "reqwest 0.13.5",
  "rustyline",
@@ -4950,7 +4910,7 @@ dependencies = [
  "nat-detect",
  "num_cpus",
  "once_cell",
- "parking_lot 0.12.5",
+ "parking_lot",
  "rand 0.10.4",
  "rstest",
  "rustls-platform-verifier 0.6.2",
@@ -5005,7 +4965,7 @@ dependencies = [
  "nat-detect",
  "num_cpus",
  "once_cell",
- "parking_lot 0.12.5",
+ "parking_lot",
  "rand 0.10.4",
  "rstest",
  "rustls-platform-verifier 0.6.2",
@@ -5099,7 +5059,7 @@ dependencies = [
  "mockall",
  "mockall_double",
  "num_enum",
- "parking_lot 0.12.5",
+ "parking_lot",
  "pnet_packet 0.35.0",
  "rand 0.10.4",
  "rustc-hash",
@@ -5169,7 +5129,7 @@ dependencies = [
  "netlink-packet-route",
  "network-framework-sys",
  "once_cell",
- "parking_lot 0.12.5",
+ "parking_lot",
  "serial_test",
  "system-configuration",
  "telio-utils",
@@ -5235,7 +5195,7 @@ dependencies = [
  "hmac 0.13.0",
  "mockall",
  "neptun",
- "parking_lot 0.12.5",
+ "parking_lot",
  "pnet_packet 0.35.0",
  "proptest",
  "rand 0.10.4",
@@ -5371,7 +5331,7 @@ dependencies = [
  "objc2",
  "objc2-foundation",
  "once_cell",
- "parking_lot 0.12.5",
+ "parking_lot",
  "rstest",
  "socket2",
  "system-configuration",
@@ -5443,7 +5403,7 @@ dependencies = [
  "maplit",
  "mockall",
  "ntest",
- "parking_lot 0.12.5",
+ "parking_lot",
  "rand 0.10.4",
  "rstest",
  "serial_test",
@@ -5478,7 +5438,7 @@ dependencies = [
  "lru_time_cache",
  "maplit",
  "mockall",
- "parking_lot 0.12.5",
+ "parking_lot",
  "proptest",
  "proptest-derive",
  "rand 0.10.4",
@@ -5722,7 +5682,7 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot 0.12.5",
+ "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
