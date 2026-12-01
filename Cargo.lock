@@ -4777,6 +4777,7 @@ name = "telio-dns"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "blake3",
  "dns-parser",
  "hickory-server",
  "ipnet",
