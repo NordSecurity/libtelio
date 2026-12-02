@@ -1,5 +1,12 @@
 <!-- Note: this file is auto-generated. See CONTRIBUTING.md for details. -->
 
+### v8.0.3
+### ****
+---
+* Address RUSTSEC-2026-0414 RUSTSEC-2026-0433 RUSTSEC-2026-0486 RUSTSEC-2026-0592 RUSTSEC-2026-0620 RUSTSEC-2026-0491 RUSTSEC-2026-0119 vulnerabilities
+
+<br>
+
 ### v8.1.1
 ### ****
 ---
