@@ -42,12 +42,13 @@ use windows::core::PCWSTR;
 use windows::Win32::Devices::DeviceAndDriverInstallation::GUID_DEVCLASS_NET;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_DevNode_Status, CM_Register_Notification, CM_Unregister_Notification,
-    SetupDiCallClassInstaller, SetupDiEnumDeviceInfo, SetupDiGetDeviceRegistryPropertyW,
-    SetupDiSetClassInstallParamsW, CM_DEVNODE_STATUS_FLAGS, CM_NOTIFY_ACTION,
-    CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL, CM_NOTIFY_EVENT_DATA, CM_NOTIFY_FILTER,
-    CM_NOTIFY_FILTER_0, CM_NOTIFY_FILTER_0_0, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CM_PROB,
-    CONFIGRET, CR_SUCCESS, DIF_REMOVE, DI_REMOVEDEVICE_GLOBAL, DN_HAS_PROBLEM, HCMNOTIFICATION,
-    SPDRP_FRIENDLYNAME, SP_CLASSINSTALL_HEADER, SP_REMOVEDEVICE_PARAMS,
+    SetupDiCallClassInstaller, SetupDiEnumDeviceInfo, SetupDiGetDeviceInstanceIdW,
+    SetupDiGetDeviceRegistryPropertyW, SetupDiSetClassInstallParamsW, CM_DEVNODE_STATUS_FLAGS,
+    CM_NOTIFY_ACTION, CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL, CM_NOTIFY_EVENT_DATA,
+    CM_NOTIFY_FILTER, CM_NOTIFY_FILTER_0, CM_NOTIFY_FILTER_0_0,
+    CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CM_PROB, CONFIGRET, CR_SUCCESS, DIF_REMOVE,
+    DI_REMOVEDEVICE_GLOBAL, DN_HAS_PROBLEM, HCMNOTIFICATION, HDEVINFO, MAX_DEVICE_ID_LEN,
+    SPDRP_FRIENDLYNAME, SP_CLASSINSTALL_HEADER, SP_DEVINFO_DATA, SP_REMOVEDEVICE_PARAMS,
 };
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::NetworkManagement::Ndis::GUID_DEVINTERFACE_NET;
@@ -264,6 +265,17 @@ impl WindowsNativeWg {
         )
     }
 
+    /// Device instance ID WireGuard-NT assigns to the adapter created for `adapter_name`
+    /// on GUID `slot`, e.g. `SWD\WireGuard\{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}`.
+    fn own_instance_id(adapter_name: &str, slot: usize) -> String {
+        let guid = Self::get_adapter_guid_from_name_hash(adapter_name, slot);
+        format!(
+            r"{}\{}",
+            service::WIREGUARD_ENUMERATOR,
+            Self::guid_to_windows_string(guid)
+        )
+    }
+
     /// Returns a wireguard adapter with name `name`, loading dll from path 'path'
     ///
     /// # Errors
@@ -342,8 +354,13 @@ impl WindowsNativeWg {
     ///
     /// This is a partial Rust port of `AdapterCleanupOrphanedDevices` from
     /// WireGuard-NT's `api/adapter.c`. It enumerates all `GUID_DEVCLASS_NET`
-    /// devices created by the WireGuard software enumerator and removes any
+    /// devices created by the WireGuard software enumerator and removes those
     /// whose devnode has `DN_HAS_PROBLEM` set.
+    ///
+    /// Unlike upstream, only adapters owned by us are considered - see
+    /// [`Self::is_own_adapter`]. Other WireGuard-NT users (e.g. the official
+    /// WireGuard client) share the same enumerator, and their adapters must never
+    /// be removed by us, even if they report a problem.
     ///
     /// Afterwards it also drops the per-GUID network configuration that `DIF_REMOVE`
     /// leaves behind for the retry GUIDs derived from `name` - see
@@ -374,16 +391,29 @@ impl WindowsNativeWg {
                 }
             };
 
-            let mut index: u32 = 0;
-            const FRIENDLY_NAME_BUF_WCHARS: usize = 260;
-            let mut name_buf = [0u16; FRIENDLY_NAME_BUF_WCHARS];
             let mut removed = false;
+            let own_instance_ids = Self::own_instance_ids(adapter_name);
 
-            loop {
+            for index in 0u32.. {
                 if SetupDiEnumDeviceInfo(dev_info_handle, index, &mut dev_info_set.dev_info_data)
                     .is_err()
                 {
                     break;
+                }
+
+                let instance_id =
+                    Self::read_device_instance_id(dev_info_handle, &dev_info_set.dev_info_data);
+                let friendly_name =
+                    Self::read_device_friendly_name(dev_info_handle, &dev_info_set.dev_info_data);
+
+                // Skip devices that do not belong to us.
+                if !Self::is_own_adapter(&own_instance_ids, instance_id.as_deref()) {
+                    telio_log_debug!(
+                        "Skipping foreign WireGuard adapter {:?} ({:?}) during orphaned device cleanup",
+                        friendly_name,
+                        instance_id
+                    );
+                    continue;
                 }
 
                 // Skip devices that are not marked as having problems.
@@ -397,40 +427,11 @@ impl WindowsNativeWg {
                 ) == CR_SUCCESS
                     && (status.0 & DN_HAS_PROBLEM.0) == 0
                 {
-                    index += 1;
                     continue;
                 }
 
-                // Best-effort: fetch device friendly name for logging.
-                let name = if SetupDiGetDeviceRegistryPropertyW(
-                    dev_info_handle,
-                    &dev_info_set.dev_info_data,
-                    SPDRP_FRIENDLYNAME,
-                    None,
-                    Some(std::slice::from_raw_parts_mut(
-                        name_buf.as_mut_ptr() as *mut u8,
-                        std::mem::size_of_val(&name_buf),
-                    )),
-                    None,
-                )
-                .is_ok()
-                {
-                    let end = name_buf
-                        .iter()
-                        .position(|&c| c == 0)
-                        .unwrap_or(FRIENDLY_NAME_BUF_WCHARS);
-                    let s = name_buf
-                        .get(..end)
-                        .map(|s| String::from_utf16_lossy(s).trim().to_string())
-                        .unwrap_or_default();
-                    if s.is_empty() {
-                        format!("devinst {}", dev_info_set.dev_info_data.DevInst)
-                    } else {
-                        s
-                    }
-                } else {
-                    format!("devinst {}", dev_info_set.dev_info_data.DevInst)
-                };
+                let name = friendly_name
+                    .unwrap_or_else(|| format!("devinst {}", dev_info_set.dev_info_data.DevInst));
 
                 let remove_params = SP_REMOVEDEVICE_PARAMS {
                     ClassInstallHeader: SP_CLASSINSTALL_HEADER {
@@ -463,13 +464,11 @@ impl WindowsNativeWg {
                         name,
                         IOError::last_os_error()
                     );
-                    index += 1;
                     continue;
                 }
                 removed = true;
 
                 telio_log_info!("Removed orphaned WireGuard adapter \"{}\"", name);
-                index += 1;
             }
 
             // The devnodes are gone by now, but `DIF_REMOVE` deliberately preserves each
@@ -485,6 +484,67 @@ impl WindowsNativeWg {
                 std::thread::sleep(Duration::from_secs(REMOVAL_SLEEP_SECS));
             }
         }
+    }
+
+    /// Device instance IDs of all `ADAPTER_GUID_POOL_SIZE` adapters we may create for
+    /// `adapter_name`, see [`Self::own_instance_id`].
+    fn own_instance_ids(adapter_name: &str) -> Vec<String> {
+        (0..ADAPTER_GUID_POOL_SIZE)
+            .map(|slot| Self::own_instance_id(adapter_name, slot))
+            .collect()
+    }
+
+    /// Decide whether a WireGuard-NT device is one of ours.
+    ///
+    /// WireGuard-NT uses the requested GUID as the device instance ID, so ours are
+    /// exactly `own_instance_ids` (from [`Self::own_instance_ids`]). Anything else,
+    /// e.g. the official client's `WireGuard Tunnel`, is not ours.
+    fn is_own_adapter(own_instance_ids: &[String], instance_id: Option<&str>) -> bool {
+        let Some(instance_id) = instance_id else {
+            return false;
+        };
+        own_instance_ids
+            .iter()
+            .any(|own_id| instance_id.eq_ignore_ascii_case(own_id))
+    }
+
+    /// Read the device instance ID, e.g. `SWD\WireGuard\{GUID}`.
+    unsafe fn read_device_instance_id(
+        dev_info: HDEVINFO,
+        dev_info_data: &SP_DEVINFO_DATA,
+    ) -> Option<String> {
+        let mut buf = [0u16; MAX_DEVICE_ID_LEN as usize];
+        SetupDiGetDeviceInstanceIdW(dev_info, dev_info_data, Some(&mut buf), None).ok()?;
+        Self::utf16_buf_to_string(&buf)
+    }
+
+    /// Read the device friendly name, e.g. `NordLynx`.
+    unsafe fn read_device_friendly_name(
+        dev_info: HDEVINFO,
+        dev_info_data: &SP_DEVINFO_DATA,
+    ) -> Option<String> {
+        const FRIENDLY_NAME_BUF_WCHARS: usize = 260;
+        let mut buf = [0u16; FRIENDLY_NAME_BUF_WCHARS];
+        SetupDiGetDeviceRegistryPropertyW(
+            dev_info,
+            dev_info_data,
+            SPDRP_FRIENDLYNAME,
+            None,
+            Some(std::slice::from_raw_parts_mut(
+                buf.as_mut_ptr() as *mut u8,
+                std::mem::size_of_val(&buf),
+            )),
+            None,
+        )
+        .ok()?;
+        Self::utf16_buf_to_string(&buf)
+    }
+
+    /// Convert a NUL-terminated UTF-16 buffer to a trimmed string, `None` if empty.
+    fn utf16_buf_to_string(buf: &[u16]) -> Option<String> {
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let s = String::from_utf16_lossy(buf.get(..end)?).trim().to_string();
+        (!s.is_empty()).then_some(s)
     }
 
     /// Delete the persistent per-GUID network configuration left behind by adapters
@@ -515,7 +575,7 @@ impl WindowsNativeWg {
             let owned_by_us = hklm
                 .open_subkey(format!(r"{interface_key}\Connection"))
                 .and_then(|key| key.get_value::<String, _>("PnpInstanceID"))
-                .map(|id| id.to_uppercase().starts_with(r"SWD\WIREGUARD\"))
+                .map(|id| id.eq_ignore_ascii_case(&Self::own_instance_id(name, attempt)))
                 .unwrap_or(false);
             if !owned_by_us {
                 continue;
@@ -1088,6 +1148,44 @@ mod tests {
             ),
             "{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}"
         );
+        assert_eq!(
+            WindowsNativeWg::own_instance_id("NordLynx", PRIMARY_GUID_SLOT),
+            r"SWD\WireGuard\{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}"
+        );
+    }
+
+    #[test]
+    fn own_adapter_requires_our_guid() {
+        let own_id = |slot| WindowsNativeWg::own_instance_id("NordLynx", slot);
+        let own_ids = WindowsNativeWg::own_instance_ids("NordLynx");
+        let primary = own_id(PRIMARY_GUID_SLOT);
+        let retry = own_id(ADAPTER_GUID_POOL_SIZE - 1);
+
+        // Ours: any pool GUID, matched case-insensitively
+        for id in [primary.clone(), retry, primary.to_lowercase()] {
+            assert!(
+                WindowsNativeWg::is_own_adapter(&own_ids, Some(&id)),
+                "{id} should be ours"
+            );
+        }
+
+        // Not ours: foreign GUID, GUID outside the pool, unreadable ID or a different adapter name
+        let outside_pool = own_id(ADAPTER_GUID_POOL_SIZE);
+        let other_name_ids = WindowsNativeWg::own_instance_ids("wg0");
+        for (ids, id) in [
+            (
+                &own_ids,
+                Some(r"SWD\WireGuard\{CAC88484-7515-4C03-82E6-71A87ABAC361}"),
+            ),
+            (&own_ids, Some(outside_pool.as_str())),
+            (&own_ids, None),
+            (&other_name_ids, Some(primary.as_str())),
+        ] {
+            assert!(
+                !WindowsNativeWg::is_own_adapter(ids, id),
+                "{id:?} should not be ours"
+            );
+        }
     }
 
     #[test]
