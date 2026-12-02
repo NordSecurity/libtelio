@@ -10,6 +10,7 @@ ignore = [
     "RUSTSEC-2024-0436", # paste is unmaintained
     "RUSTSEC-2025-0141", # bincode is unmaintained
     "RUSTSEC-2026-0374", # basic-toml is unmaintained
+    "RUSTSEC-2026-0620", # curve25519-dalek AVX-512 backend bug; 4.x only affected on nightly, we build on stable. Fix needs 5.1 (blocked by x25519-dalek 2 / crypto_box 0.9)
 ]
 
 
