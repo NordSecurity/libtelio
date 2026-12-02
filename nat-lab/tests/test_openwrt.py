@@ -254,6 +254,7 @@ async def test_openwrt_vpn_connection(
         3. Start NordVPN Lite in OpenWRT container
         4. Check ip address of both openwrt container and client node is equal to vpn ip address
         5. Ping PHOTO_ALBUM_IP from both openwrt and client node
+        6. Teardown VPN, check the saved dnsmasq servers are restored and DNS resolution works
     """
     async with AsyncExitStack() as exit_stack:
         # setting up openwrt environment
@@ -262,34 +263,9 @@ async def test_openwrt_vpn_connection(
                 openwrt_config, exit_stack, client_tag=client_tag, gw_tag=gw_tag
             )
         )
-
-        async def grep_logread(s: str) -> list[str]:
-            sshproc = await gateway_connection.create_process(
-                ["logread", "-e", s]
-            ).execute()
-            lines = sshproc.get_stdout().splitlines()
-            log.debug("<logread>")
-            log.debug(lines)
-            log.debug("</logread>")
-            return lines
-
-        async def wait_for_nameserver_lines(expected: int) -> list[str]:
-            while True:
-                ns_lines = await grep_logread("using nameserver")
-                if len(ns_lines) >= expected:
-                    return ns_lines
-                await asyncio.sleep(1)
-
-        # Restarting the log daemon clears the log. This makes the testcase safe to be execute in any order.
-        await gateway_connection.create_process(
-            ["/etc/init.d/log", "restart"]
-        ).execute()
-        await gateway_connection.create_process(
-            ["/etc/init.d/dnsmasq", "restart"]
-        ).execute()
-
-        ns_lines = await wait_for_nameserver_lines(1)
-        assert "daemon.info dnsmasq[1]: using nameserver 10.0.80.82" in ns_lines[0]
+        vpn_dns = CONFIG_PRESETS[openwrt_config].dns
+        saved_servers = await uci_get(gateway_connection, "dhcp.@dnsmasq[0].server")
+        core_api_host = urlparse(CORE_API_URL).hostname or CORE_API_URL
 
         async with nordvpnlite.start():
             log.debug("NordVPN Lite started, waiting for connected vpn state...")
@@ -297,17 +273,23 @@ async def test_openwrt_vpn_connection(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
+            state_servers = await uci_get(
+                gateway_connection, "dhcp.@dnsmasq[0].server", state=True
+            )
+            assert state_servers.split() == vpn_dns
+            # Prove dnsmasq actually serves through the VPN DNS, not just UCI state
+            await wait_for_router_dns(gateway_connection, core_api_host)
             logread_proc = await start_logread_process(
                 gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
             )
         await wait_for_log_line(logread_proc)
         log.info("Network has been reloaded")
 
-        # check if DHCP DNS nameservers were restored
-        ns_lines = await wait_for_nameserver_lines(3)
-        assert "daemon.info dnsmasq[1]: using nameserver 10.0.80.82" in ns_lines[0]
-        assert "daemon.info dnsmasq[1]: using nameserver 10.0.80.83" in ns_lines[1]
-        assert "daemon.info dnsmasq[1]: using nameserver 10.0.80.82" in ns_lines[2]
+        assert (
+            await uci_get(gateway_connection, "dhcp.@dnsmasq[0].server", state=True)
+            == saved_servers
+        )
+        await wait_for_router_dns(gateway_connection, core_api_host)
 
 
 @pytest.mark.asyncio
