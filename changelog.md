@@ -1,5 +1,12 @@
 <!-- Note: this file is auto-generated. See CONTRIBUTING.md for details. -->
 
+### v7.0.11
+### ****
+---
+* Address RUSTSEC-2026-0491 RUSTSEC-2026-0119 RUSTSEC-2026-0592
+
+<br>
+
 ### v7.0.10
 ### ****
 ---
