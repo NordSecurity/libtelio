@@ -2055,7 +2055,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hickory-proto"
 version = "0.24.0"
-source = "git+https://github.com/NordSecurity/trust-dns.git?tag=v3.0.1#88204024fd3ecdadccf4574eb7976167e7c52001"
+source = "git+https://github.com/NordSecurity/trust-dns.git?tag=v3.0.5#a7e08aa8d01cdf928607fcb7535558e0cb68c34d"
 dependencies = [
  "async-trait",
  "cfg-if",
@@ -2067,7 +2067,7 @@ dependencies = [
  "idna",
  "ipnet",
  "once_cell",
- "rand 0.8.8",
+ "rand 0.9.5",
  "serde",
  "thiserror 1.0.69",
  "tinyvec",
@@ -2079,7 +2079,7 @@ dependencies = [
 [[package]]
 name = "hickory-resolver"
 version = "0.24.0"
-source = "git+https://github.com/NordSecurity/trust-dns.git?tag=v3.0.1#88204024fd3ecdadccf4574eb7976167e7c52001"
+source = "git+https://github.com/NordSecurity/trust-dns.git?tag=v3.0.5#a7e08aa8d01cdf928607fcb7535558e0cb68c34d"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -2088,7 +2088,7 @@ dependencies = [
  "lru-cache",
  "once_cell",
  "parking_lot",
- "rand 0.8.8",
+ "rand 0.9.5",
  "resolv-conf",
  "serde",
  "smallvec",
@@ -2100,7 +2100,7 @@ dependencies = [
 [[package]]
 name = "hickory-server"
 version = "0.24.0"
-source = "git+https://github.com/NordSecurity/trust-dns.git?tag=v3.0.1#88204024fd3ecdadccf4574eb7976167e7c52001"
+source = "git+https://github.com/NordSecurity/trust-dns.git?tag=v3.0.5#a7e08aa8d01cdf928607fcb7535558e0cb68c34d"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5060,7 +5060,7 @@ dependencies = [
 
 [[package]]
 name = "telio"
-version = "7.0.10"
+version = "7.0.11"
 dependencies = [
  "anyhow",
  "async-trait",
