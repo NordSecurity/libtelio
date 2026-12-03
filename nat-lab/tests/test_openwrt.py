@@ -29,10 +29,10 @@ from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import new_connection_raw, new_connection_by_tag
 from tests.utils.logger import log
 from tests.utils.openwrt import (
-    router_uptime,
     wait_for_router_dns,
     wait_for_wan_up,
     wait_until_unreachable_after_reboot,
+    wan_marker,
 )
 from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
@@ -296,7 +296,7 @@ async def test_openwrt_vpn_connection(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -398,7 +398,7 @@ async def test_openwrt_ip_leaks(
                     if ip in line
                 ]
                 assert not errors, "Next IPs were leaked:\n" + "\n".join(errors)
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -552,7 +552,7 @@ async def test_openwrt_wan_replies_do_not_enter_tunnel(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -607,7 +607,7 @@ async def test_openwrt_simulate_network_down(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -651,7 +651,7 @@ async def test_openwrt_vpn_reconnect(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -666,7 +666,7 @@ async def test_openwrt_vpn_reconnect(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -710,7 +710,7 @@ async def test_openwrt_vpn_reconnect_different_country(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -735,7 +735,7 @@ async def test_openwrt_vpn_reconnect_different_country(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER_2["ipv4"], gw_tag
             )
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -849,7 +849,7 @@ async def test_openwrt_router_restart(
             )
         finally:
             log.info("Stop nordvpnlite with init script to disable auto reconnect")
-            not_before = await router_uptime(gateway_connection_after_reboot)
+            not_before = await wan_marker(gateway_connection_after_reboot)
             await gateway_connection_after_reboot.create_process(
                 ["/etc/init.d/nordvpnlite", "stop"]
             ).execute()
@@ -954,7 +954,7 @@ async def test_openwrt_dhcp_client_gets_vpn_mtu(
                 f" expected 1420, got {connected_mtu}"
             )
 
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -1038,7 +1038,7 @@ async def test_openwrt_dhcp_client_restores_existing_mtu(
                 f" expected 1420, got {connected_mtu}"
             )
 
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
 
@@ -1117,7 +1117,7 @@ async def test_openwrt_dhcp_client_mtu_derived_from_wan(
                 f" {expected_client_mtu} (wan - 80), got {connected_mtu}"
             )
 
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
         await wait_for_wan_up(gateway_connection, not_before=not_before)
 
 
@@ -1202,7 +1202,7 @@ async def test_openwrt_dnsmasq_changes_not_committed(
             )
             assert "option:mtu,1420" in state_dhcp_options.split()
 
-            not_before = await router_uptime(gateway_connection)
+            not_before = await wan_marker(gateway_connection)
 
         await wait_for_wan_up(gateway_connection, not_before=not_before)
         log.info("Network has been reloaded")
