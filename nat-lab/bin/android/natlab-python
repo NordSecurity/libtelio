@@ -15,4 +15,5 @@ export LD_LIBRARY_PATH="$HOME/work:$PREFIX/lib"
 export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so"
 export TMPDIR="$PREFIX/tmp"
 cd "$HOME/work"
+ulimit -c unlimited
 exec "$PREFIX/bin/python" "$@"
