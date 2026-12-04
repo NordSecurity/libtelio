@@ -253,8 +253,9 @@ WINDOWS_REGISTRY_HIVES = (
 )
 
 ANDROID_TOMBSTONE_FOLDER = "/data/tombstones"
-# Tombstones are root-only; adb pull runs as the shell user, so stage a readable copy here.
-ANDROID_TOMBSTONE_STAGE_DIR = "/data/local/tmp/natlab-tombstones"
+ANDROID_COREDUMP_FOLDER = "/data/crash"
+# Crash files are root-only; adb pull runs as the shell user, so stage a readable copy here.
+ANDROID_CRASH_STAGE_DIR = "/data/local/tmp/natlab-crash"
 
 
 async def save_windows_registry_snapshot(connection: Connection) -> None:
@@ -325,15 +326,17 @@ def get_coredump_folder(target_os: TargetOS = TargetOS.Linux) -> tuple[str, str]
     if target_os == TargetOS.Windows:
         # Windows Error Reporting writes <image>.<pid>.dmp by default
         return WINDOWS_DUMP_FOLDER, ""
+    if target_os == TargetOS.Android:
+        return ANDROID_COREDUMP_FOLDER, "core-"
     return "/var/crash", "core-"
 
 
 def should_skip_core_dump_collection(connection: Connection) -> bool:
     # We collect dumps from Linux (via docker cp from containers), from
-    # Windows VMs (via SCP over the ssh connection) and Android tombstones (via
-    # adb pull). MacOS dumps are not collected yet - the dumps are written to
-    # /Library/Logs/DiagnosticReports and need additional setup that we have
-    # not done.
+    # Windows VMs (via SCP over the ssh connection) and Android tombstones and
+    # cores (via adb pull). MacOS dumps are not collected yet - the dumps are
+    # written to /Library/Logs/DiagnosticReports and need additional setup that
+    # we have not done.
     return os.environ.get("NATLAB_SAVE_LOGS") is None or connection.target_os not in (
         TargetOS.Linux,
         TargetOS.Windows,
@@ -390,7 +393,7 @@ async def clear_core_dumps(connection: Connection) -> None:
         return
 
     if connection.target_os == TargetOS.Android:
-        await _clear_android_tombstones(connection)
+        await _clear_android_crash_files(connection)
         return
 
     coredump_folder, _ = get_coredump_folder(connection.target_os)
@@ -457,55 +460,73 @@ async def _collect_windows_crash_dumps(connection: Connection) -> None:
                 log.warning("Failed to rename %s -> %s: %s", downloaded, renamed, e)
 
 
-async def _clear_android_tombstones(connection: Connection) -> None:
+async def _clear_android_crash_files(connection: Connection) -> None:
+    coredump_folder, file_prefix = get_coredump_folder(TargetOS.Android)
+    # The emulator VM has its own kernel; no %e since thread names hold spaces.
+    core_pattern = f"{coredump_folder}/{file_prefix}%s-%p-%t"
     try:
         await connection.create_process(
-            ["sh", "-c", f"rm -f {ANDROID_TOMBSTONE_FOLDER}/tombstone_*"], quiet=True
+            [
+                "sh",
+                "-c",
+                f"rm -f {ANDROID_TOMBSTONE_FOLDER}/tombstone_*"
+                f" && rm -rf {coredump_folder} && mkdir -p {coredump_folder}"
+                f" && echo {core_pattern} > /proc/sys/kernel/core_pattern",
+            ],
+            quiet=True,
         ).execute()
     except ProcessExecError as e:
-        log.warning("Failed to clear Android tombstones: %s", e)
+        log.warning("Failed to prepare Android crash dump collection: %s", e)
 
 
-async def _collect_android_tombstones(connection: Connection) -> None:
-    # Text tombstones only; tombstone_NN.pb duplicates them in protobuf.
-    tombstones = await find_files(
-        connection, ANDROID_TOMBSTONE_FOLDER, "tombstone_[0-9][0-9]"
-    )
-    if not tombstones:
-        return
-
-    os.makedirs(COREDUMP_DEST_DIR, exist_ok=True)
+async def _download_android_crash_files(
+    connection: Connection, files: List[str], extension: str
+) -> None:
     test_name = get_current_test_case_and_parameters()[0] or ""
-
-    for i, tombstone_path in enumerate(tombstones):
-        file_name = tombstone_path.rsplit("/", 1)[-1]
-        staged = f"{ANDROID_TOMBSTONE_STAGE_DIR}/{file_name}"
-        log.info("Collecting Android tombstone: %s", tombstone_path)
+    for i, remote_path in enumerate(files):
+        file_name = remote_path.rsplit("/", 1)[-1]
+        staged = f"{ANDROID_CRASH_STAGE_DIR}/{file_name}"
+        log.info("Collecting Android crash file: %s", remote_path)
         try:
             await connection.create_process(
                 [
                     "sh",
                     "-c",
-                    f"mkdir -p {ANDROID_TOMBSTONE_STAGE_DIR}"
-                    f" && cp {tombstone_path} {staged} && chmod 644 {staged}",
+                    f"mkdir -p {ANDROID_CRASH_STAGE_DIR}"
+                    f" && cp {remote_path} {staged} && chmod 644 {staged}",
                 ],
                 quiet=True,
             ).execute()
             await connection.download(
                 staged,
                 os.path.join(
-                    COREDUMP_DEST_DIR, f"{test_name}_{file_name}_{i}.tombstone"
+                    COREDUMP_DEST_DIR, f"{test_name}_{file_name}_{i}.{extension}"
                 ),
             )
         except Exception as e:  # pylint: disable=broad-except
-            log.warning("Failed to collect %s: %s", tombstone_path, e)
+            log.warning("Failed to collect %s: %s", remote_path, e)
+        finally:
+            try:
+                await connection.create_process(
+                    ["rm", "-f", staged], quiet=True
+                ).execute()
+            except ProcessExecError as e:
+                log.warning("Failed to remove staged %s: %s", staged, e)
 
-    try:
-        await connection.create_process(
-            ["rm", "-rf", ANDROID_TOMBSTONE_STAGE_DIR], quiet=True
-        ).execute()
-    except ProcessExecError as e:
-        log.warning("Failed to clean up Android tombstone staging dir: %s", e)
+
+async def _collect_android_crash_files(connection: Connection) -> None:
+    # Text tombstones only; tombstone_NN.pb duplicates them in protobuf.
+    tombstones = await find_files(
+        connection, ANDROID_TOMBSTONE_FOLDER, "tombstone_[0-9][0-9]"
+    )
+    coredump_folder, file_prefix = get_coredump_folder(TargetOS.Android)
+    cores = await find_files(connection, coredump_folder, f"{file_prefix}*")
+    if not tombstones and not cores:
+        return
+
+    os.makedirs(COREDUMP_DEST_DIR, exist_ok=True)
+    await _download_android_crash_files(connection, tombstones, "tombstone")
+    await _download_android_crash_files(connection, cores, "core")
 
 
 async def collect_core_dumps(connection: Connection) -> None:
@@ -517,7 +538,7 @@ async def collect_core_dumps(connection: Connection) -> None:
         return
 
     if connection.target_os == TargetOS.Android:
-        await _collect_android_tombstones(connection)
+        await _collect_android_crash_files(connection)
         return
 
     coredump_folder, file_prefix = get_coredump_folder(connection.target_os)
