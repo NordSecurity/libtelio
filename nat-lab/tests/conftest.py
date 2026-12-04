@@ -224,6 +224,25 @@ async def _log_windows_vm_toolchain_versions() -> None:
             ["sh", "-c", "printf 'info version\\n' | nc -w2 localhost 7100"],
         ),
         ("Python in guest", ConnectionTag.VM_WINDOWS_1, ["python", "--version"]),
+        ("OpenSSH in guest", ConnectionTag.VM_WINDOWS_1, ["ssh", "-V"]),
+        # telio.dll loads "wireguard.dll" by bare name, so C:\workspace\uniffi
+        # has to be in the PATH of the SSH session ...
+        (
+            "PATH in SSH session",
+            ConnectionTag.VM_WINDOWS_1,
+            ["python", "-c", "import os; print(os.environ['PATH'])"],
+        ),
+        # ... and python.exe has to still search PATH for bare-name DLLs
+        # (libcrypto.dll lives only in the OpenSSH dir, which is on PATH).
+        (
+            "Bare-name DLL load via PATH",
+            ConnectionTag.VM_WINDOWS_1,
+            [
+                "python",
+                "-c",
+                "import ctypes; print(ctypes.WinDLL('libcrypto.dll', winmode=0))",
+            ],
+        ),
     ]
     for name, tag, command in checks:
         try:
