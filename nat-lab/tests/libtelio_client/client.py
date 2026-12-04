@@ -398,6 +398,9 @@ class Client:
     async def receive_ping(self) -> str:
         return await self.get_proxy().receive_ping()
 
+    async def get_pid(self) -> int:
+        return await self.get_proxy().get_pid()
+
     async def generate_stack_panic(self) -> None:
         await self.get_proxy().generate_stack_panic()
 

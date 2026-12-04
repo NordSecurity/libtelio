@@ -231,6 +231,10 @@ class LibtelioProxy:
         return self._handle_remote_error(lambda r: r.receive_ping())
 
     @move_to_async_thread
+    def get_pid(self) -> int:
+        return self._handle_remote_error(lambda r: r.get_pid())
+
+    @move_to_async_thread
     def generate_stack_panic(self) -> None:
         self._handle_remote_error(lambda r: r.generate_stack_panic())
 

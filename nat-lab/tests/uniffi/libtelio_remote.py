@@ -317,6 +317,10 @@ class LibtelioWrapper:
         return self._libtelio.receive_ping()
 
     @serialize_error
+    def get_pid(self) -> int:
+        return os.getpid()
+
+    @serialize_error
     def generate_stack_panic(self):
         self._libtelio.generate_stack_panic()
 
