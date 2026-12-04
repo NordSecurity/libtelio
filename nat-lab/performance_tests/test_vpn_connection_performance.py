@@ -1,8 +1,8 @@
 import json
 import os
 import pytest
-from contextlib import AsyncExitStack
-from dataclasses import asdict
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import asdict, dataclass
 from tests import config
 from tests.helpers import SetupParameters, setup_environment
 from tests.helpers_vpn import connect_vpn, VpnConfig
@@ -12,7 +12,7 @@ from tests.utils.bindings import (
     Features,
     TelioAdapterType,
 )
-from tests.utils.connection import Connection, ConnectionTag
+from tests.utils.connection import Connection, ConnectionTag, TargetOS
 from tests.utils.connection_util import new_connection_raw
 from tests.utils.iperf3 import (
     IperfServer,
@@ -25,7 +25,16 @@ from tests.utils.iperf3 import (
 from tests.utils.logger import log
 from tests.utils.router import IPStack
 from tests.utils.testing import get_current_test_log_path
-from typing import Any
+from typing import Any, AsyncIterator, Optional
+
+CPU_PERF_EVENTS = [
+    "instructions:u",
+    "instructions:k",
+    "cycles",
+    "task-clock",
+    "context-switches",
+    "cpu-migrations",
+]
 
 
 def _features_with_firewall() -> Features:
@@ -40,11 +49,150 @@ def _features_with_firewall() -> Features:
     return features
 
 
+@dataclass
+class CpuSample:
+    perf_counters: dict[str, Optional[float]]
+    thread_cpu_ms: dict[str, float]
+
+
+class CpuCostMeter:
+    """Measures CPU used by the libtelio process with perf stat and /proc (Linux docker only)."""
+
+    def __init__(
+        self,
+        connection: Connection,
+        pid: int,
+        clk_tck: int,
+        cpu_model: str,
+        kernel: str,
+    ) -> None:
+        self.connection = connection
+        self.pid = pid
+        self.clk_tck = clk_tck
+        self.cpu_model = cpu_model
+        self.kernel = kernel
+        self.sample: Optional[CpuSample] = None
+
+    @classmethod
+    async def create(cls, connection: Connection, pid: int) -> "CpuCostMeter":
+        async def run(cmd: str) -> str:
+            proc = await connection.create_process(
+                ["sh", "-c", cmd], quiet=True
+            ).execute()
+            return proc.get_stdout().strip()
+
+        return cls(
+            connection,
+            pid,
+            int(await run("getconf CLK_TCK")),
+            (await run("grep -m1 'model name' /proc/cpuinfo"))
+            .split(":", 1)[-1]
+            .strip(),
+            await run("uname -r"),
+        )
+
+    async def _thread_ticks(self) -> dict[str, tuple[str, int]]:
+        # Threads may exit between the glob and the read
+        proc = await self.connection.create_process(
+            ["sh", "-c", f"cat /proc/{self.pid}/task/*/stat 2>/dev/null || true"],
+            quiet=True,
+        ).execute()
+        ticks = {}
+        for line in proc.get_stdout().splitlines():
+            tid, rest = line.split(" (", 1)
+            comm, fields = rest.rsplit(") ", 1)
+            # fields start at stat field 3, utime and stime are fields 14 and 15
+            stat = fields.split()
+            ticks[tid] = (comm, int(stat[11]) + int(stat[12]))
+        return ticks
+
+    @asynccontextmanager
+    async def measure(self, duration: int) -> AsyncIterator[None]:
+        before = await self._thread_ticks()
+        perf = self.connection.create_process(
+            [
+                "perf",
+                "stat",
+                "-x,",
+                "-p",
+                str(self.pid),
+                "-e",
+                ",".join(CPU_PERF_EVENTS),
+                "--",
+                "sleep",
+                str(duration),
+            ],
+            quiet=True,
+        )
+        async with perf.run(privileged=True):
+            yield
+            await perf.is_done()
+        after = await self._thread_ticks()
+
+        perf_counters: dict[str, Optional[float]] = dict.fromkeys(CPU_PERF_EVENTS)
+        for line in perf.get_stderr().splitlines():
+            fields = line.split(",")
+            if len(fields) > 2 and fields[2] in perf_counters:
+                try:
+                    perf_counters[fields[2]] = float(fields[0])
+                except ValueError:
+                    pass  # <not supported> / <not counted>
+
+        thread_cpu_ms = {"tokio-rt-worker": 0.0, "libtelio-*": 0.0, "other": 0.0}
+        for tid, (comm, ticks) in after.items():
+            if comm.startswith("tokio-rt-worker"):
+                group = "tokio-rt-worker"
+            elif comm.startswith("libtelio-"):
+                group = "libtelio-*"
+            else:
+                group = "other"
+            delta = ticks - before.get(tid, (comm, 0))[1]
+            thread_cpu_ms[group] += delta * 1000 / self.clk_tck
+
+        self.sample = CpuSample(perf_counters, thread_cpu_ms)
+
+    def report(self, label: str, direction: str, gb: float) -> dict[str, Any]:
+        assert self.sample is not None
+        per_gb = {
+            f"{name}/GB": None if value is None else value / gb
+            for name, value in self.sample.perf_counters.items()
+        }
+        per_gb.update(
+            {
+                f"cpu ms {group}/GB": ms / gb
+                for group, ms in self.sample.thread_cpu_ms.items()
+            }
+        )
+        log.info(
+            "CPU cost (%s, %s, %.2f GB, %s, %s):\n  %s",
+            label,
+            direction,
+            gb,
+            self.cpu_model,
+            self.kernel,
+            "\n  ".join(
+                f"{name} {'n/a' if value is None else f'{value:.3g}'}"
+                for name, value in per_gb.items()
+            ),
+        )
+        return {
+            "gb": gb,
+            "cpu_model": self.cpu_model,
+            "kernel": self.kernel,
+            **per_gb,
+        }
+
+
+def transferred_gb(speed: float, transmit_time: int, unit: ThroughputUnit) -> float:
+    return speed * transmit_time / unit.convert_from_bps(8e9)
+
+
 async def collect_upload_metrics(
     server_connection: Connection,
     client_connection: Connection,
     transmit_time: int = 20,
     output_unit: ThroughputUnit = ThroughputUnit.KILOBITS,
+    cpu_meter: Optional[CpuCostMeter] = None,
 ) -> UploadMetrics:
     """
     This function starts an iperf3 TCP server on `server_connection`,
@@ -67,6 +215,8 @@ async def collect_upload_metrics(
         Duration of the iperf3 test, in seconds (default: 20).
     output_unit : ThroughputUnit, optional
         Unit for throughput values passed to iperf3's `-f` flag.
+    cpu_meter : CpuCostMeter, optional
+        If set, measures libtelio CPU usage during the transfer.
 
     Returns
     -------
@@ -111,8 +261,11 @@ async def collect_upload_metrics(
     )
     async with server.run():
         await server.listening_started()
-        async with client.run():
-            await client.done()
+        async with AsyncExitStack() as stack:
+            if cpu_meter:
+                await stack.enter_async_context(cpu_meter.measure(transmit_time))
+            async with client.run():
+                await client.done()
 
     upload_speed = client.get_speed()
     log.info("Upload Speed: %s %s/sec", upload_speed, output_unit.unit_string())
@@ -137,6 +290,7 @@ async def collect_download_metrics(
     client_connection: Connection,
     transmit_time: int = 20,
     output_unit: ThroughputUnit = ThroughputUnit.KILOBITS,
+    cpu_meter: Optional[CpuCostMeter] = None,
 ) -> DownloadMetrics:
     """
     This function starts an iperf3 TCP server, then starts an iperf3
@@ -154,6 +308,8 @@ async def collect_download_metrics(
         Duration of the iperf3 test, in seconds (default: 20).
     output_unit : ThroughputUnit, optional
         Unit for throughput values passed to iperf3's `-f` flag.
+    cpu_meter : CpuCostMeter, optional
+        If set, measures libtelio CPU usage during the transfer.
 
     Returns
     -------
@@ -187,8 +343,11 @@ async def collect_download_metrics(
     )
     async with server.run():
         await server.listening_started()
-        async with client.run():
-            await client.done()
+        async with AsyncExitStack() as stack:
+            if cpu_meter:
+                await stack.enter_async_context(cpu_meter.measure(transmit_time))
+            async with client.run():
+                await client.done()
     download_speed = client.get_speed()
     log.info("Download Speed: %s %s/sec", download_speed, output_unit.unit_string())
     return DownloadMetrics(download_speed=download_speed)
@@ -204,6 +363,7 @@ async def collect_download_metrics(
                 adapter_type_override=TelioAdapterType.NEP_TUN,
                 is_meshnet=False,
                 run_tcpdump=False,
+                log_level="WARNING",
             ),
             id="linux_neptun",
         ),
@@ -213,6 +373,7 @@ async def collect_download_metrics(
                 adapter_type_override=TelioAdapterType.NEP_TUN,
                 is_meshnet=False,
                 run_tcpdump=False,
+                log_level="WARNING",
             ),
             marks=pytest.mark.mac,
             id="mac_neptun",
@@ -224,6 +385,7 @@ async def collect_download_metrics(
                 features=_features_with_firewall(),
                 is_meshnet=False,
                 run_tcpdump=False,
+                log_level="WARNING",
             ),
             marks=[pytest.mark.mac, pytest.mark.libfirewall],
             id="mac_neptun_enabled_libfirewall",
@@ -234,6 +396,7 @@ async def collect_download_metrics(
                 adapter_type_override=TelioAdapterType.WINDOWS_NATIVE_TUN,
                 is_meshnet=False,
                 run_tcpdump=False,
+                log_level="WARNING",
             ),
             marks=pytest.mark.windows,
             id="windows_nt",
@@ -244,6 +407,7 @@ async def collect_download_metrics(
                 adapter_type_override=TelioAdapterType.NEP_TUN,
                 is_meshnet=False,
                 run_tcpdump=False,
+                log_level="WARNING",
                 ip_stack=IPStack.IPv4,
             ),
             marks=pytest.mark.android,
@@ -256,6 +420,7 @@ async def collect_download_metrics(
                 features=_features_with_firewall(),
                 is_meshnet=False,
                 run_tcpdump=False,
+                log_level="WARNING",
                 ip_stack=IPStack.IPv4,
             ),
             marks=[pytest.mark.android, pytest.mark.libfirewall],
@@ -314,24 +479,62 @@ async def test_vpn_connection_performance(setup_params: SetupParameters) -> None
             vpn_conf.server_conf,
         )
 
+        assert setup_params.adapter_type_override is not None
+        adapter_type = setup_params.adapter_type_override.name
+        if setup_params.features.firewall is not None:
+            adapter_type += "_enabled_libfirewall"
+
+        # CPU counters are only collected on Linux docker clients, where perf is available
+        cpu_meter = None
+        if client_conn.target_os == TargetOS.Linux:
+            cpu_meter = await CpuCostMeter.create(
+                client_conn, await client_alpha.get_pid()
+            )
+
         # Collecting performance results with connected vpn
+        transmit_time = 20
+        output_unit = ThroughputUnit.MEGABITS
+        cpu_metrics: dict[str, Any] = {}
         upload_metrics_vpn = await collect_upload_metrics(
-            photo_album_connection, client_conn, output_unit=ThroughputUnit.MEGABITS
+            photo_album_connection,
+            client_conn,
+            transmit_time=transmit_time,
+            output_unit=output_unit,
+            cpu_meter=cpu_meter,
         )
+        if cpu_meter:
+            cpu_metrics["upload"] = cpu_meter.report(
+                f"{client_conn.target_os.name}_{adapter_type}",
+                "upload",
+                transferred_gb(
+                    upload_metrics_vpn.upload_speed, transmit_time, output_unit
+                ),
+            )
         download_metrics_vpn = await collect_download_metrics(
-            photo_album_connection, client_conn, output_unit=ThroughputUnit.MEGABITS
+            photo_album_connection,
+            client_conn,
+            transmit_time=transmit_time,
+            output_unit=output_unit,
+            cpu_meter=cpu_meter,
         )
+        if cpu_meter:
+            cpu_metrics["download"] = cpu_meter.report(
+                f"{client_conn.target_os.name}_{adapter_type}",
+                "download",
+                transferred_gb(
+                    download_metrics_vpn.download_speed, transmit_time, output_unit
+                ),
+            )
         vpn_metrics = {
             **asdict(upload_metrics_vpn),
             **asdict(download_metrics_vpn),
         }
         performance_results["vpn_metrics"] = vpn_metrics
         performance_results["platform"] = client_conn.target_os.name
-        assert setup_params.adapter_type_override is not None
-        adapter_type = setup_params.adapter_type_override.name
-        if setup_params.features.firewall is not None:
-            adapter_type += "_enabled_libfirewall"
         performance_results["adapter_type"] = adapter_type
+        # Kept out of baseline_metrics/vpn_metrics, which are uploaded to OpenSearch
+        if cpu_metrics:
+            performance_results["cpu_metrics"] = cpu_metrics
         log.info("Final results: %s", performance_results)
 
         # Saving performance results
