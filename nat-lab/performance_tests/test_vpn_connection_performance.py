@@ -98,15 +98,21 @@ class CpuCostMeter:
         async with perf.run(privileged=True):
             yield
             await perf.is_done()
+        log.info("perf stat raw output:\n%s", perf.get_stderr())
 
         self.perf_counters = dict.fromkeys(CPU_PERF_EVENTS)
+        seen = set()
         for line in perf.get_stderr().splitlines():
             fields = line.split(",")
             if len(fields) > 2 and fields[2] in self.perf_counters:
+                seen.add(fields[2])
                 try:
                     self.perf_counters[fields[2]] = float(fields[0])
                 except ValueError:
-                    pass  # <not supported> / <not counted>
+                    log.warning("perf stat: %s not counted: %s", fields[2], line)
+        for event in CPU_PERF_EVENTS:
+            if event not in seen:
+                log.warning("perf stat: %s missing from output", event)
 
     def report(self, label: str, direction: str, gb: float) -> dict[str, Any]:
         per_gb = {
