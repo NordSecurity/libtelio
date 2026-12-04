@@ -209,6 +209,35 @@ def pytest_runtest_makereport(item, call):  # pylint: disable=unused-argument
             log.warning("Failed to collect Windows registry snapshot: %s", e)
 
 
+async def _log_windows_vm_toolchain_versions() -> None:
+    # TEMPORARY: confirms which dockur_windows image the job really runs.
+    # Remove before merge.
+    checks = [
+        (
+            "QEMU binary",
+            ConnectionTag.DOCKER_WINDOWS_VM_1,
+            ["qemu-system-x86_64", "--version"],
+        ),
+        (
+            "QEMU running (monitor)",
+            ConnectionTag.DOCKER_WINDOWS_VM_1,
+            ["sh", "-c", "printf 'info version\\n' | nc -w2 localhost 7100"],
+        ),
+        ("Python in guest", ConnectionTag.VM_WINDOWS_1, ["python", "--version"]),
+    ]
+    for name, tag, command in checks:
+        try:
+            async with asyncio.timeout(60):
+                async with new_connection_raw(tag, prepare=False) as connection:
+                    process = await connection.create_process(
+                        command, quiet=True
+                    ).execute()
+                    output = (process.get_stdout() + process.get_stderr()).strip()
+                    log.info("[WINVM-TOOLCHAIN] %s: %s", name, output)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("[WINVM-TOOLCHAIN] %s: check failed: %r", name, e)
+
+
 def pytest_runtestloop(session):
     if session.config.option.collectonly:
         return
@@ -224,6 +253,9 @@ def pytest_runtestloop(session):
             perform_setup_checks(is_container_running, _SESSION.vm_marks)
         ):
             pytest.exit("Setup checks failed, exiting ...")
+
+    if "windows" in _SESSION.vm_marks:
+        asyncio.run(_log_windows_vm_toolchain_versions())
 
     if "NATLAB_SAVE_LOGS" in os.environ:
         asyncio.run(
