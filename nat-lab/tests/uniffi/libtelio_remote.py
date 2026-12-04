@@ -175,7 +175,12 @@ class LibtelioWrapper:
         self.logger_cb = TelioLoggerCbImpl(logfile)
         self._tp_lite_cb = TpLiteStatsCallbackImpl()
         libtelio.add_timestamps_to_logs()
-        libtelio.set_global_logger(libtelio.TelioLogLevel.DEBUG, self.logger_cb)
+        log_level = (
+            sys.argv[sys.argv.index("--log-level") + 1]
+            if "--log-level" in sys.argv
+            else "DEBUG"
+        )
+        libtelio.set_global_logger(libtelio.TelioLogLevel[log_level], self.logger_cb)
 
     def shutdown(self):
         if self._libtelio is not None:

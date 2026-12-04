@@ -132,6 +132,7 @@ class Client:
         self,
         meshnet_config: Optional[Config] = None,
         enable_perf: Optional[bool] = False,
+        log_level: str = "DEBUG",
     ) -> AsyncIterator["Client"]:
         async def on_stdout(stdout: str) -> None:
             supress_print_list = [
@@ -182,6 +183,7 @@ class Client:
         )
         if profile_path:
             base_cmd += ["--coverage-profile", profile_path]
+        base_cmd += ["--log-level", log_level]
         if enable_perf:
             cmd = PERF_CMD + base_cmd
         else:

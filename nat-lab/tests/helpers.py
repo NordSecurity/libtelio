@@ -72,6 +72,7 @@ class SetupParameters:
     fingerprint: str = ""
     run_tcpdump: bool = field(default=True)
     enable_perf: bool = field(default=False)
+    log_level: str = field(default="DEBUG")
 
 
 @dataclass
@@ -200,6 +201,7 @@ async def setup_clients(
             str,
             Optional[Config],
             bool,
+            str,
         ]
     ],
 ) -> List[Client]:
@@ -227,9 +229,9 @@ async def setup_clients(
                     adapter_type_override,
                     features,
                     fingerprint=fingerprint,
-                ).run(meshnet_config, enable_perf=enable_perf)
+                ).run(meshnet_config, enable_perf=enable_perf, log_level=log_level)
             )
-            for connection, node, adapter_type_override, features, fingerprint, meshnet_config, enable_perf in (
+            for connection, node, adapter_type_override, features, fingerprint, meshnet_config, enable_perf, log_level in (
                 client_parameters
             )
         ]
@@ -344,6 +346,7 @@ async def setup_environment(
                     for idx, instance in enumerate(instances)
                 ],
                 [instance.enable_perf for instance in instances],
+                [instance.log_level for instance in instances],
             )
         ),
     )
