@@ -493,6 +493,7 @@ async def _download_android_crash_files(
                     "sh",
                     "-c",
                     f"mkdir -p {ANDROID_CRASH_STAGE_DIR}"
+                    f" && chmod 755 {ANDROID_CRASH_STAGE_DIR}"
                     f" && cp {remote_path} {staged} && chmod 644 {staged}",
                 ],
                 quiet=True,
