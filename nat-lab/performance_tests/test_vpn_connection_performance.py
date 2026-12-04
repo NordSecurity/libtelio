@@ -35,6 +35,12 @@ CPU_PERF_EVENTS = [
     "context-switches",
     "cpu-migrations",
 ]
+# /proc comm prefix -> group; comm is truncated to 15 chars
+THREAD_GROUPS = {
+    "tokio-runtime-w": "tokio-runtime-worker",
+    "libtelio-": "libtelio-*",
+    "python": "python",
+}
 
 
 def _features_with_firewall() -> Features:
@@ -52,6 +58,7 @@ def _features_with_firewall() -> Features:
 @dataclass
 class CpuSample:
     perf_counters: dict[str, Optional[float]]
+    total_cpu_ms: float
     thread_cpu_ms: dict[str, float]
 
 
@@ -91,24 +98,36 @@ class CpuCostMeter:
             await run("uname -r"),
         )
 
-    async def _thread_ticks(self) -> dict[str, tuple[str, int]]:
+    async def _cpu_ticks(
+        self,
+    ) -> tuple[int, dict[tuple[str, str], tuple[str, int]]]:
+        """Process total (includes exited threads) and per-thread ticks keyed by (tid, starttime)."""
         # Threads may exit between the glob and the read
         proc = await self.connection.create_process(
-            ["sh", "-c", f"cat /proc/{self.pid}/task/*/stat 2>/dev/null || true"],
+            [
+                "sh",
+                "-c",
+                f"cat /proc/{self.pid}/stat; cat /proc/{self.pid}/task/*/stat 2>/dev/null || true",
+            ],
             quiet=True,
         ).execute()
-        ticks = {}
-        for line in proc.get_stdout().splitlines():
+        total = 0
+        threads = {}
+        for idx, line in enumerate(proc.get_stdout().splitlines()):
             tid, rest = line.split(" (", 1)
             comm, fields = rest.rsplit(") ", 1)
-            # fields start at stat field 3, utime and stime are fields 14 and 15
+            # fields start at stat field 3: utime, stime, cutime, cstime are fields 14-17,
+            # starttime is field 22
             stat = fields.split()
-            ticks[tid] = (comm, int(stat[11]) + int(stat[12]))
-        return ticks
+            if idx == 0:
+                total = sum(int(f) for f in stat[11:15])
+            else:
+                threads[(tid, stat[19])] = (comm, int(stat[11]) + int(stat[12]))
+        return total, threads
 
     @asynccontextmanager
     async def measure(self, duration: int) -> AsyncIterator[None]:
-        before = await self._thread_ticks()
+        total_before, before = await self._cpu_ticks()
         perf = self.connection.create_process(
             [
                 "perf",
@@ -127,7 +146,7 @@ class CpuCostMeter:
         async with perf.run(privileged=True):
             yield
             await perf.is_done()
-        after = await self._thread_ticks()
+        total_after, after = await self._cpu_ticks()
 
         perf_counters: dict[str, Optional[float]] = dict.fromkeys(CPU_PERF_EVENTS)
         for line in perf.get_stderr().splitlines():
@@ -138,18 +157,31 @@ class CpuCostMeter:
                 except ValueError:
                     pass  # <not supported> / <not counted>
 
-        thread_cpu_ms = {"tokio-rt-worker": 0.0, "libtelio-*": 0.0, "other": 0.0}
-        for tid, (comm, ticks) in after.items():
-            if comm.startswith("tokio-rt-worker"):
-                group = "tokio-rt-worker"
-            elif comm.startswith("libtelio-"):
-                group = "libtelio-*"
-            else:
-                group = "other"
-            delta = ticks - before.get(tid, (comm, 0))[1]
-            thread_cpu_ms[group] += delta * 1000 / self.clk_tck
+        to_ms = 1000 / self.clk_tck
+        total_cpu_ms = (total_after - total_before) * to_ms
+        thread_cpu_ms = dict.fromkeys(THREAD_GROUPS.values(), 0.0)
+        thread_cpu_ms["other"] = 0.0
+        for key, (comm, ticks) in after.items():
+            # A thread started during the transfer contributes all its ticks
+            delta = ticks - before.get(key, (comm, 0))[1]
+            if delta < 0:
+                log.warning(
+                    "Negative CPU delta for thread %s: before %s, after %s",
+                    key,
+                    before.get(key),
+                    after[key],
+                )
+                continue
+            group = next(
+                (g for p, g in THREAD_GROUPS.items() if comm.startswith(p)), "other"
+            )
+            thread_cpu_ms[group] += delta * to_ms
+        # Threads that exited during the transfer are only in the process total
+        thread_cpu_ms["exited/unattributed"] = max(
+            0.0, total_cpu_ms - sum(thread_cpu_ms.values())
+        )
 
-        self.sample = CpuSample(perf_counters, thread_cpu_ms)
+        self.sample = CpuSample(perf_counters, total_cpu_ms, thread_cpu_ms)
 
     def report(self, label: str, direction: str, gb: float) -> dict[str, Any]:
         assert self.sample is not None
@@ -157,6 +189,7 @@ class CpuCostMeter:
             f"{name}/GB": None if value is None else value / gb
             for name, value in self.sample.perf_counters.items()
         }
+        per_gb["cpu ms total/GB"] = self.sample.total_cpu_ms / gb
         per_gb.update(
             {
                 f"cpu ms {group}/GB": ms / gb
