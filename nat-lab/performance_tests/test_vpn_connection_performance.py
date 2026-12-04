@@ -2,7 +2,7 @@ import json
 import os
 import pytest
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from tests import config
 from tests.helpers import SetupParameters, setup_environment
 from tests.helpers_vpn import connect_vpn, VpnConfig
@@ -35,12 +35,6 @@ CPU_PERF_EVENTS = [
     "context-switches",
     "cpu-migrations",
 ]
-# /proc comm prefix -> group; comm is truncated to 15 chars
-THREAD_GROUPS = {
-    "tokio-runtime-w": "tokio-runtime-worker",
-    "libtelio-": "libtelio-*",
-    "python": "python",
-}
 
 
 def _features_with_firewall() -> Features:
@@ -55,30 +49,17 @@ def _features_with_firewall() -> Features:
     return features
 
 
-@dataclass
-class CpuSample:
-    perf_counters: dict[str, Optional[float]]
-    total_cpu_ms: float
-    thread_cpu_ms: dict[str, float]
-
-
 class CpuCostMeter:
-    """Measures CPU used by the libtelio process with perf stat and /proc (Linux docker only)."""
+    """Measures CPU used by the libtelio process with perf stat (Linux docker only)."""
 
     def __init__(
-        self,
-        connection: Connection,
-        pid: int,
-        clk_tck: int,
-        cpu_model: str,
-        kernel: str,
+        self, connection: Connection, pid: int, cpu_model: str, kernel: str
     ) -> None:
         self.connection = connection
         self.pid = pid
-        self.clk_tck = clk_tck
         self.cpu_model = cpu_model
         self.kernel = kernel
-        self.sample: Optional[CpuSample] = None
+        self.perf_counters: dict[str, Optional[float]] = {}
 
     @classmethod
     async def create(cls, connection: Connection, pid: int) -> "CpuCostMeter":
@@ -91,43 +72,14 @@ class CpuCostMeter:
         return cls(
             connection,
             pid,
-            int(await run("getconf CLK_TCK")),
             (await run("grep -m1 'model name' /proc/cpuinfo"))
             .split(":", 1)[-1]
             .strip(),
             await run("uname -r"),
         )
 
-    async def _cpu_ticks(
-        self,
-    ) -> tuple[int, dict[tuple[str, str], tuple[str, int]]]:
-        """Process total (includes exited threads) and per-thread ticks keyed by (tid, starttime)."""
-        # Threads may exit between the glob and the read
-        proc = await self.connection.create_process(
-            [
-                "sh",
-                "-c",
-                f"cat /proc/{self.pid}/stat; cat /proc/{self.pid}/task/*/stat 2>/dev/null || true",
-            ],
-            quiet=True,
-        ).execute()
-        total = 0
-        threads = {}
-        for idx, line in enumerate(proc.get_stdout().splitlines()):
-            tid, rest = line.split(" (", 1)
-            comm, fields = rest.rsplit(") ", 1)
-            # fields start at stat field 3: utime, stime, cutime, cstime are fields 14-17,
-            # starttime is field 22
-            stat = fields.split()
-            if idx == 0:
-                total = sum(int(f) for f in stat[11:15])
-            else:
-                threads[(tid, stat[19])] = (comm, int(stat[11]) + int(stat[12]))
-        return total, threads
-
     @asynccontextmanager
     async def measure(self, duration: int) -> AsyncIterator[None]:
-        total_before, before = await self._cpu_ticks()
         perf = self.connection.create_process(
             [
                 "perf",
@@ -146,56 +98,21 @@ class CpuCostMeter:
         async with perf.run(privileged=True):
             yield
             await perf.is_done()
-        total_after, after = await self._cpu_ticks()
 
-        perf_counters: dict[str, Optional[float]] = dict.fromkeys(CPU_PERF_EVENTS)
+        self.perf_counters = dict.fromkeys(CPU_PERF_EVENTS)
         for line in perf.get_stderr().splitlines():
             fields = line.split(",")
-            if len(fields) > 2 and fields[2] in perf_counters:
+            if len(fields) > 2 and fields[2] in self.perf_counters:
                 try:
-                    perf_counters[fields[2]] = float(fields[0])
+                    self.perf_counters[fields[2]] = float(fields[0])
                 except ValueError:
                     pass  # <not supported> / <not counted>
 
-        to_ms = 1000 / self.clk_tck
-        total_cpu_ms = (total_after - total_before) * to_ms
-        thread_cpu_ms = dict.fromkeys(THREAD_GROUPS.values(), 0.0)
-        thread_cpu_ms["other"] = 0.0
-        for key, (comm, ticks) in after.items():
-            # A thread started during the transfer contributes all its ticks
-            delta = ticks - before.get(key, (comm, 0))[1]
-            if delta < 0:
-                log.warning(
-                    "Negative CPU delta for thread %s: before %s, after %s",
-                    key,
-                    before.get(key),
-                    after[key],
-                )
-                continue
-            group = next(
-                (g for p, g in THREAD_GROUPS.items() if comm.startswith(p)), "other"
-            )
-            thread_cpu_ms[group] += delta * to_ms
-        # Threads that exited during the transfer are only in the process total
-        thread_cpu_ms["exited/unattributed"] = max(
-            0.0, total_cpu_ms - sum(thread_cpu_ms.values())
-        )
-
-        self.sample = CpuSample(perf_counters, total_cpu_ms, thread_cpu_ms)
-
     def report(self, label: str, direction: str, gb: float) -> dict[str, Any]:
-        assert self.sample is not None
         per_gb = {
             f"{name}/GB": None if value is None else value / gb
-            for name, value in self.sample.perf_counters.items()
+            for name, value in self.perf_counters.items()
         }
-        per_gb["cpu ms total/GB"] = self.sample.total_cpu_ms / gb
-        per_gb.update(
-            {
-                f"cpu ms {group}/GB": ms / gb
-                for group, ms in self.sample.thread_cpu_ms.items()
-            }
-        )
         log.info(
             "CPU cost (%s, %s, %.2f GB, %s, %s):\n  %s",
             label,
