@@ -358,14 +358,16 @@ impl WindowsNativeWg {
     /// whose devnode has `DN_HAS_PROBLEM` set.
     ///
     /// Unlike upstream, only adapters owned by us are considered - see
-    /// [`Self::is_own_adapter`]. Other WireGuard-NT users (e.g. the official
+    /// [`Self::own_adapter_slot`]. Other WireGuard-NT users (e.g. the official
     /// WireGuard client) share the same enumerator, and their adapters must never
     /// be removed by us, even if they report a problem.
     ///
     /// Afterwards it also drops the per-GUID network configuration that `DIF_REMOVE`
     /// leaves behind for the retry GUIDs derived from `name` - see
     /// [`Self::cleanup_pool_guid_netcfg`].
-    async fn cleanup_orphaned_devices(adapter_name: &str) {
+    ///
+    /// Returns the GUID slots orphaned adapters were removed from.
+    async fn cleanup_orphaned_devices(adapter_name: &str) -> Vec<usize> {
         unsafe {
             // Get list of all WireGuard network adapters.
             let enumerator_utf16 = utf16_null!(service::WIREGUARD_ENUMERATOR);
@@ -379,7 +381,7 @@ impl WindowsNativeWg {
                 Ok(dev_info_set) => dev_info_set,
                 Err(e) => {
                     telio_log_warn!("Failed to get adapters for orphaned device cleanup: {e:?}");
-                    return;
+                    return Vec::new();
                 }
             };
 
@@ -387,11 +389,11 @@ impl WindowsNativeWg {
                 Some(h) => h,
                 None => {
                     telio_log_warn!("Device info set handle is None");
-                    return;
+                    return Vec::new();
                 }
             };
 
-            let mut removed = false;
+            let mut removed_slots: Vec<usize> = Vec::new();
             let own_instance_ids = Self::own_instance_ids(adapter_name);
 
             for index in 0u32.. {
@@ -407,14 +409,15 @@ impl WindowsNativeWg {
                     Self::read_device_friendly_name(dev_info_handle, &dev_info_set.dev_info_data);
 
                 // Skip devices that do not belong to us.
-                if !Self::is_own_adapter(&own_instance_ids, instance_id.as_deref()) {
+                let Some(slot) = Self::own_adapter_slot(&own_instance_ids, instance_id.as_deref())
+                else {
                     telio_log_debug!(
                         "Skipping foreign WireGuard adapter {:?} ({:?}) during orphaned device cleanup",
                         friendly_name,
                         instance_id
                     );
                     continue;
-                }
+                };
 
                 // Skip devices that are not marked as having problems.
                 let mut status = CM_DEVNODE_STATUS_FLAGS(0);
@@ -466,9 +469,13 @@ impl WindowsNativeWg {
                     );
                     continue;
                 }
-                removed = true;
+                removed_slots.push(slot);
 
-                telio_log_info!("Removed orphaned WireGuard adapter \"{}\"", name);
+                telio_log_info!(
+                    "Removed orphaned WireGuard adapter \"{}\" from GUID slot {}",
+                    name,
+                    slot
+                );
             }
 
             // The devnodes are gone by now, but `DIF_REMOVE` deliberately preserves each
@@ -476,13 +483,15 @@ impl WindowsNativeWg {
             // leftovers belonging to our retry GUIDs, so a retry slot always starts clean.
             let removed_pool = Self::cleanup_pool_guid_netcfg(adapter_name);
 
-            if removed || removed_pool {
+            if !removed_slots.is_empty() || removed_pool {
                 // TODO: Remove this sleep once we have a better way to track device removal/insertion
                 // Note: windows messages (e.g. WM_DEVICECHANGE) cannot be used to track removal,
                 // since those  messages does not arrive,
                 // when we trigger removal and wait for messages on same thread
                 std::thread::sleep(Duration::from_secs(REMOVAL_SLEEP_SECS));
             }
+
+            removed_slots
         }
     }
 
@@ -494,18 +503,32 @@ impl WindowsNativeWg {
             .collect()
     }
 
-    /// Decide whether a WireGuard-NT device is one of ours.
+    /// Find the GUID slot of a WireGuard-NT device, `None` if the device is not ours.
     ///
     /// WireGuard-NT uses the requested GUID as the device instance ID, so ours are
-    /// exactly `own_instance_ids` (from [`Self::own_instance_ids`]). Anything else,
-    /// e.g. the official client's `WireGuard Tunnel`, is not ours.
-    fn is_own_adapter(own_instance_ids: &[String], instance_id: Option<&str>) -> bool {
-        let Some(instance_id) = instance_id else {
-            return false;
-        };
+    /// exactly `own_instance_ids` (from [`Self::own_instance_ids`]), indexed by slot.
+    /// Anything else, e.g. the official client's `WireGuard Tunnel`, is not ours.
+    fn own_adapter_slot(own_instance_ids: &[String], instance_id: Option<&str>) -> Option<usize> {
+        let instance_id = instance_id?;
         own_instance_ids
             .iter()
-            .any(|own_id| instance_id.eq_ignore_ascii_case(own_id))
+            .position(|own_id| instance_id.eq_ignore_ascii_case(own_id))
+    }
+
+    /// GUID slot the first adapter creation attempt uses.
+    ///
+    /// Walking the pool as a ring from right after the highest slot an orphaned
+    /// adapter was just removed from, it is the first slot that was not itself
+    /// removed - e.g. removed `{7, 0}` gives `1`. Falls back to the slot right after
+    /// the highest one if every slot was removed, and to the primary slot if none was.
+    fn first_guid_slot(removed_slots: &[usize]) -> usize {
+        let Some(&highest) = removed_slots.iter().max() else {
+            return PRIMARY_GUID_SLOT;
+        };
+        (1..=ADAPTER_GUID_POOL_SIZE)
+            .map(|offset| (highest + offset) % ADAPTER_GUID_POOL_SIZE)
+            .find(|slot| !removed_slots.contains(slot))
+            .unwrap_or((highest + 1) % ADAPTER_GUID_POOL_SIZE)
     }
 
     /// Read the device instance ID, e.g. `SWD\WireGuard\{GUID}`.
@@ -626,7 +649,16 @@ impl WindowsNativeWg {
 
         // Cleaning orphaned WireGuard-NT adapters inside the driver can be racey,
         // so we do it in a separate step, before creating a new adapter
-        Self::cleanup_orphaned_devices(name).await;
+        let removed_slots = Self::cleanup_orphaned_devices(name).await;
+
+        // With rotation, don't reuse a GUID an orphan was just removed from - start
+        // right after them, so the new adapter gets a slot Windows has no fresh state for.
+        let first_slot = if enable_guid_rotation {
+            Self::first_guid_slot(&removed_slots)
+        } else {
+            PRIMARY_GUID_SLOT
+        };
+        telio_log_debug!("Starting adapter creation from GUID slot {}", first_slot);
 
         let dll_path = "wireguard.dll";
         let mut backoff_secs = CREATE_ADAPTER_INITIAL_BACKOFF_SECS;
@@ -634,10 +666,11 @@ impl WindowsNativeWg {
         let mut wg_dev = loop {
             // The adapter name stays fixed across attempts - only the GUID rotates, so the
             // interface keeps the name the rest of the system (netsh, nat-lab) expects.
-            // With rotation disabled every attempt reuses the primary GUID, which is the
-            // behaviour from before the pool was introduced.
+            // Retries walk the pool round-robin from `first_slot`. With rotation disabled
+            // every attempt reuses the primary GUID, which is the behaviour from before
+            // the pool was introduced.
             let guid_slot = if enable_guid_rotation {
-                attempt
+                (first_slot + attempt) % ADAPTER_GUID_POOL_SIZE
             } else {
                 PRIMARY_GUID_SLOT
             };
@@ -1155,16 +1188,21 @@ mod tests {
     }
 
     #[test]
-    fn own_adapter_requires_our_guid() {
+    fn own_adapter_slot_requires_our_guid() {
         let own_id = |slot| WindowsNativeWg::own_instance_id("NordLynx", slot);
         let own_ids = WindowsNativeWg::own_instance_ids("NordLynx");
         let primary = own_id(PRIMARY_GUID_SLOT);
         let retry = own_id(ADAPTER_GUID_POOL_SIZE - 1);
 
-        // Ours: any pool GUID, matched case-insensitively
-        for id in [primary.clone(), retry, primary.to_lowercase()] {
-            assert!(
-                WindowsNativeWg::is_own_adapter(&own_ids, Some(&id)),
+        // Ours: any pool GUID, matched case-insensitively, reported with its slot
+        for (id, slot) in [
+            (primary.clone(), PRIMARY_GUID_SLOT),
+            (retry, ADAPTER_GUID_POOL_SIZE - 1),
+            (primary.to_lowercase(), PRIMARY_GUID_SLOT),
+        ] {
+            assert_eq!(
+                WindowsNativeWg::own_adapter_slot(&own_ids, Some(&id)),
+                Some(slot),
                 "{id} should be ours"
             );
         }
@@ -1181,9 +1219,35 @@ mod tests {
             (&own_ids, None),
             (&other_name_ids, Some(primary.as_str())),
         ] {
-            assert!(
-                !WindowsNativeWg::is_own_adapter(ids, id),
+            assert_eq!(
+                WindowsNativeWg::own_adapter_slot(ids, id),
+                None,
                 "{id:?} should not be ours"
+            );
+        }
+    }
+
+    #[test]
+    fn first_guid_slot_follows_removed_slots() {
+        let all_slots: Vec<usize> = (0..ADAPTER_GUID_POOL_SIZE).collect();
+        let cases: [(&[usize], usize); 8] = [
+            (&[], PRIMARY_GUID_SLOT),
+            (&[0], 1),
+            (&[2, 1], 3),
+            (&[7], 0),
+            // Wrapping around: skip slots that were removed too
+            (&[7, 0], 1),
+            (&[6, 7, 0, 1], 2),
+            // Not one contiguous run: first free slot after the highest removed one
+            (&[0, 4], 5),
+            // Everything removed: right after the highest one
+            (&all_slots, 0),
+        ];
+        for (removed_slots, expected) in cases {
+            assert_eq!(
+                WindowsNativeWg::first_guid_slot(removed_slots),
+                expected,
+                "removed slots {removed_slots:?}"
             );
         }
     }
