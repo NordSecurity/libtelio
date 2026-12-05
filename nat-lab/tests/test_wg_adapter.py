@@ -303,9 +303,15 @@ async def test_wg_adapter_creation_retry(conn_tag: ConnectionTag) -> None:
             assert not await reg_key_exists(conn, retry_netcfg_key)
             used_slots = await used_guid_slots(conn, adapter_name)
             log.info("GUID slots present in registry: %s", used_slots)
-            assert PRIMARY_GUID_SLOT in used_slots
-            assert retry_slot not in used_slots
             telio_log = await client.log.get()
+            # After removing an orphan, creation starts on the GUID slot right after it
+            expected_slot = (
+                (retry_slot + 1) % ADAPTER_GUID_POOL_SIZE
+                if ORPHANED_ADAPTER_REMOVED_LOG in telio_log
+                else PRIMARY_GUID_SLOT
+            )
+            assert expected_slot in used_slots, (expected_slot, used_slots)
+            assert retry_slot not in used_slots
             if orphan_present or leftover_present:
                 assert (
                     ORPHANED_ADAPTER_REMOVED_LOG in telio_log
