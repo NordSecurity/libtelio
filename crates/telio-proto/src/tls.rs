@@ -190,6 +190,7 @@ mod tests {
 
     // Explicit provider: with both `ring` and `aws-lc-rs` rustls features enabled
     // (workspace-wide test builds), the ambient default is ambiguous and panics
+    #[allow(deprecated)]
     fn test_crypto_provider() -> Arc<CryptoProvider> {
         Arc::new(rustls::crypto::ring::default_provider())
     }
