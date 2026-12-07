@@ -5,12 +5,11 @@ import tests.utils.vm.openwrt_vm_util as utils_openwrt
 import tests.utils.vm.windows_vm_util as utils_win
 from .connection import Connection, TargetOS, ConnectionTag, setup_ephemeral_ports
 from contextlib import asynccontextmanager
-from logging import INFO, DEBUG
 from tests.utils import cmd_exe_escape
 from tests.utils.connection.docker_connection import DOCKER_VM_MAP
 from tests.utils.logger import log
 from tests.utils.process import Process, SshProcess
-from typing import List, AsyncIterator
+from typing import Dict, List, Optional, AsyncIterator
 from uuid import uuid4
 
 CONNECT_TIMEOUT_S = 30
@@ -190,14 +189,16 @@ class SshConnection(Connection):
             raise
 
     def create_process(
-        self, command: List[str], kill_id=None, term_type=None, quiet=False
+        self,
+        command: List[str],
+        kill_id: Optional[str] = None,
+        term_type: Optional[str] = None,
+        quiet: bool = False,
+        env: Optional[Dict[str, str]] = None,
     ) -> "Process":
-
-        if not quiet:
-            log_level = INFO
-        else:
-            log_level = DEBUG
-        log.log(log_level, "[%s] Executing %s", self.tag.name, " ".join(command))
+        if env:
+            raise NotImplementedError("per-process env is not supported")
+        self._log_exec(command, quiet)
 
         if self.target_os == TargetOS.Windows:
             escape_argument = cmd_exe_escape.escape_argument
