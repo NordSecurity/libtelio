@@ -27,7 +27,7 @@ pub struct NepTUN {
 }
 
 #[cfg(not(any(test, feature = "test-adapter")))]
-const FAKE_ITERS: u64 = 100;
+const FAKE_ITERS: u64 = 500;
 
 #[cfg(not(any(test, feature = "test-adapter")))]
 #[inline(never)]
