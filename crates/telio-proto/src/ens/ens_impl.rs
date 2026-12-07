@@ -562,7 +562,7 @@ pub(crate) mod tests {
             ca_dn.push(DnType::OrganizationName, "Test Org");
             ca_params.distinguished_name = ca_dn;
 
-            let ca_key_pair = KeyPair::generate().unwrap();
+            let ca_key_pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
             let ca_cert = ca_params.self_signed(&ca_key_pair).unwrap();
             let issuer = Issuer::new(ca_params, ca_key_pair);
 
@@ -575,7 +575,7 @@ pub(crate) mod tests {
                 rcgen::SanType::IpAddress(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
             ];
 
-            let leaf_key_pair = KeyPair::generate().unwrap();
+            let leaf_key_pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
             let leaf_cert = leaf_params.signed_by(&leaf_key_pair, &issuer).unwrap();
 
             let leaf_key_pem = leaf_key_pair.serialize_pem();

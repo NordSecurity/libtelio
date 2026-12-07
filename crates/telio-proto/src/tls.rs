@@ -202,14 +202,14 @@ mod tests {
         dn.push(DnType::CommonName, common_name);
         params.distinguished_name = dn;
 
-        let key = KeyPair::generate().unwrap();
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let cert = params.self_signed(&key).unwrap();
         (cert, Issuer::new(params, key))
     }
 
     fn leaf_signed_by(issuer: &Issuer<'static, KeyPair>) -> Certificate {
         let params = CertificateParams::new(vec![SERVER_NAME.to_string()]).unwrap();
-        let key = KeyPair::generate().unwrap();
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         params.signed_by(&key, issuer).unwrap()
     }
 
@@ -219,7 +219,7 @@ mod tests {
         dn.push(DnType::CommonName, common_name);
         params.distinguished_name = dn;
 
-        let key = KeyPair::generate().unwrap();
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         params.self_signed(&key).unwrap()
     }
 
