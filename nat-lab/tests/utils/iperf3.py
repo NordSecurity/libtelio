@@ -168,7 +168,7 @@ class IperfClient:
     _json_data: Dict[str, Any] | None
     _unit: ThroughputUnit
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         server_ip: str,
         connection: Connection,
@@ -180,6 +180,7 @@ class IperfClient:
         send: bool = True,
         output_unit: ThroughputUnit = ThroughputUnit.KILOBITS,
         json_output: bool = False,
+        bitrate: str = "10G",
     ):
         self._json_enabled = json_output
         self._json_data = None
@@ -209,7 +210,7 @@ class IperfClient:
                 "" if protocol == Protocol.Tcp else "-u",
                 "" if protocol == Protocol.Tcp else "--udp-counters-64bit",
                 "-b",
-                "10G",
+                bitrate,
                 "" if send else "-R",
                 "--json" if json_output else "",
             ]
