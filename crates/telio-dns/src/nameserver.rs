@@ -521,7 +521,9 @@ impl LocalNameServer {
 
         let dns_request = match parse_dns_query_packet(payload) {
             Ok(packet) => {
-                if let Some(query) = find_nord_query(&packet) {
+                if let Some(query) =
+                    find_nord_query(&packet).map_err(PacketError::DnsParseFailed)?
+                {
                     // query for local .nord domain
                     Some(PayloadDestination::Local {
                         id: packet.get_id(),
@@ -970,11 +972,15 @@ impl NameServer for Arc<RwLock<LocalNameServer>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet_encoder::DNS_HEADER_OFFSET;
     use crate::zone::{Records, NORD_ZONE};
     use hickory_server::proto::{
         op::{Message, Query},
         rr::Name,
         serialize::binary::{BinDecoder, BinEncodable},
+    };
+    use pnet_packet::dns::{
+        DnsClass, DnsClasses, DnsTypes, MutableDnsPacket, Opcode, Opcodes, Retcode, Retcodes,
     };
     use std::net::{Ipv4Addr, Ipv6Addr};
     use std::str::FromStr;
@@ -993,6 +999,87 @@ mod tests {
             SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 8080),
             Protocol::Udp,
         )
+    }
+
+    /// Raw forwarder nameserver with `peer.nord` in the zone, and the socket that is its upstream
+    async fn nord_nameserver() -> (Arc<RwLock<LocalNameServer>>, UdpSocket) {
+        let upstream = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let ns = LocalNameServer::new(&[IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))], USE_RAW_FORWARDER)
+            .await
+            .unwrap();
+        ns.forward_to_addrs(&[upstream.local_addr().unwrap()])
+            .await
+            .unwrap();
+        let mut records = Records::new();
+        records.insert(
+            "peer.nord".to_owned(),
+            vec![IpAddr::V4(Ipv4Addr::new(100, 64, 0, 5))],
+        );
+        ns.upsert("nord", &records, TtlValue(60)).await.unwrap();
+        (ns, upstream)
+    }
+
+    /// Question of type A for the name made of `labels`
+    fn question(labels: &[&str], qclass: DnsClass) -> DnsQuery {
+        let mut qname = Vec::new();
+        for label in labels {
+            qname.push(label.len() as u8);
+            qname.extend_from_slice(label.as_bytes());
+        }
+        qname.push(0);
+        DnsQuery {
+            qname,
+            qtype: DnsTypes::A,
+            qclass,
+            payload: vec![],
+        }
+    }
+
+    /// DNS query with `opcode` and `questions`
+    fn dns_query(opcode: Opcode, questions: &[DnsQuery]) -> Vec<u8> {
+        let mut bytes = vec![0u8; DNS_HEADER_OFFSET];
+        let mut header = MutableDnsPacket::new(&mut bytes).unwrap();
+        header.set_id(0x1234);
+        header.set_opcode(opcode);
+        header.set_is_recursion_desirable(1);
+        header.set_query_count(questions.len() as u16);
+
+        for question in questions {
+            bytes.extend_from_slice(&question.qname);
+            bytes.extend_from_slice(&question.qtype.0.to_be_bytes());
+            bytes.extend_from_slice(&question.qclass.0.to_be_bytes());
+        }
+        bytes
+    }
+
+    /// `dns_payload` as an IPv4 UDP packet to the DNS port
+    fn dns_request_packet(dns_payload: &[u8]) -> Vec<u8> {
+        let udp_seg = build_udp_segment(12345, DNS_PORT, dns_payload);
+        build_ipv4_packet(IpNextHeaderProtocols::Udp, &udp_seg)
+    }
+
+    /// Rcode and answer count of the reply to `dns_payload`, which must not reach `upstream`
+    async fn local_reply_to(
+        ns: &Arc<RwLock<LocalNameServer>>,
+        upstream: &UdpSocket,
+        dns_payload: &[u8],
+    ) -> (Retcode, u16) {
+        let request = dns_request_packet(dns_payload);
+        let mut response = vec![0u8; MAX_PACKET];
+        let mut forwarded = [0u8; 512];
+
+        let len = tokio::select! {
+            result = LocalNameServer::process_packet(ns.clone(), &request, &mut response) => {
+                result.unwrap()
+            }
+            _ = upstream.recv_from(&mut forwarded) => panic!("Query reached the upstream"),
+        };
+
+        let ip = Ipv4Packet::new(&response[..len]).unwrap();
+        let udp = UdpPacket::new(ip.payload()).unwrap();
+        dns_parser::Packet::parse(udp.payload()).expect("reply must parse as DNS");
+        let reply = DnsPacket::new(udp.payload()).unwrap();
+        (reply.get_rcode(), reply.get_response_count())
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -1194,7 +1281,6 @@ mod tests {
             .await
             .unwrap()
     }
-
     // Tests PacketError::EmptyPacket
     #[tokio::test]
     async fn packet_error_empty_packet() {
@@ -1384,5 +1470,82 @@ mod tests {
         let mut buf = vec![0u8; IPV4_HEADER + 4];
         let result = info.build_payload(IPV4_HEADER, &dns_response, &mut buf);
         assert!(matches!(result, Err(PacketError::ResponseBufferOverflow)));
+    }
+
+    #[tokio::test]
+    async fn nord_query_is_answered_locally() {
+        let (ns, upstream) = nord_nameserver().await;
+        let peer_nord = |qclass| question(&["peer", "nord"], qclass);
+        let answered = (Retcodes::NoError, 1);
+        let nxdomain = (Retcodes::RecordNotExists, 0);
+
+        let cases = [
+            (peer_nord(DnsClasses::IN), answered),
+            // a dot inside one label
+            (question(&["peer.nord"], DnsClasses::IN), answered),
+            // a trailing space in the last label
+            (question(&["peer", "nord "], DnsClasses::IN), answered),
+            (peer_nord(DnsClasses::CH), nxdomain),
+            // class ANY
+            (peer_nord(DnsClass(255)), nxdomain),
+        ];
+        for (query, expected) in cases {
+            let dns_payload = dns_query(Opcodes::StandardQuery, &[query]);
+
+            assert_eq!(
+                local_reply_to(&ns, &upstream, &dns_payload).await,
+                expected,
+                "{:02x?}",
+                dns_payload
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn nord_query_that_is_an_error_is_dropped() {
+        let (ns, _upstream) = nord_nameserver().await;
+        let (l63, l57) = ("a".repeat(63), "a".repeat(57));
+        // 256 bytes on the wire
+        let long_name = question(&[&l63, &l63, &l63, &l57, "nord"], DnsClasses::IN);
+        let request = dns_request_packet(&dns_query(Opcodes::StandardQuery, &[long_name]));
+
+        let mut response = vec![0u8; MAX_PACKET];
+        let result = LocalNameServer::process_packet(ns, &request, &mut response).await;
+
+        assert!(matches!(
+            result,
+            Err(PacketError::DnsParseFailed(DnsParseError::InvalidName))
+        ));
+    }
+
+    #[tokio::test]
+    async fn query_that_is_not_nord_reaches_the_upstream() {
+        let (ns, upstream) = nord_nameserver().await;
+        let example_com = |qclass| question(&["example", "com"], qclass);
+        let example_org = question(&["example", "org"], DnsClasses::IN);
+
+        let cases = [
+            dns_query(Opcodes::StandardQuery, &[example_com(DnsClasses::CH)]),
+            dns_query(Opcodes::ServerStatusRequest, &[example_com(DnsClasses::IN)]),
+            dns_query(
+                Opcodes::StandardQuery,
+                &[example_com(DnsClasses::IN), example_org],
+            ),
+        ];
+        for dns_payload in cases {
+            let request = dns_request_packet(&dns_payload);
+            let mut response = vec![0u8; MAX_PACKET];
+            let mut received = [0u8; 512];
+
+            let len = tokio::select! {
+                result = upstream.recv_from(&mut received) => result.unwrap().0,
+                result = LocalNameServer::process_packet(ns.clone(), &request, &mut response) => {
+                    panic!("Expected the query at the upstream, got: {:?}", result)
+                }
+            };
+
+            // the forwarder replaces the ID, skip the first 2 bytes
+            assert_eq!(&received[2..len], &dns_payload[2..]);
+        }
     }
 }

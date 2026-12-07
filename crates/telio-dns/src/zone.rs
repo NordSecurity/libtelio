@@ -12,7 +12,7 @@ use hickory_server::{
     server::RequestInfo,
     store::{forwarder::ForwardConfig, in_memory::InMemoryAuthority},
 };
-use pnet_packet::dns::{DnsQuery, DnsTypes};
+use pnet_packet::dns::{DnsClasses, DnsQuery, DnsTypes};
 use std::{
     collections::{HashMap, HashSet},
     convert::TryInto,
@@ -149,6 +149,11 @@ impl NordZone {
 
     /// Resolve the local .nord request
     pub(crate) fn resolve_local_response(&self, query: &DnsQuery) -> ResponseKind {
+        // The zone has records in class IN only
+        if query.qclass != DnsClasses::IN {
+            return ResponseKind::NxDomain;
+        }
+
         if query.qtype == DnsTypes::SOA {
             return ResponseKind::SoaAnswer;
         }
