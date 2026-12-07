@@ -26,6 +26,19 @@ pub struct NepTUN {
     reset_conns_cb: super::FirewallResetConnsCb,
 }
 
+#[cfg(not(any(test, feature = "test-adapter")))]
+const FAKE_ITERS: u64 = 0;
+
+#[cfg(not(any(test, feature = "test-adapter")))]
+#[inline(never)]
+fn fake_regression() {
+    let mut x = 0u64;
+    for i in 0..FAKE_ITERS {
+        x = std::hint::black_box(x.wrapping_add(i));
+    }
+    std::hint::black_box(x);
+}
+
 impl NepTUN {
     #[allow(clippy::too_many_arguments)]
     #[cfg(not(any(test, feature = "test-adapter")))]
@@ -41,6 +54,19 @@ impl NepTUN {
         max_inter_thread_batched_pkts: Option<u32>,
     ) -> Result<Self, AdapterError> {
         use std::os::fd::RawFd;
+
+        let firewall_process_inbound_callback = firewall_process_inbound_callback.or_else(|| {
+            Some(Arc::new(|_: &[u8; 32], _: &mut [u8]| {
+                fake_regression();
+                true
+            }) as Arc<dyn Fn(&[u8; 32], &mut [u8]) -> bool + Send + Sync>)
+        });
+        let firewall_process_outbound_callback = firewall_process_outbound_callback.or_else(|| {
+            Some(Arc::new(|_: &[u8; 32], _: &mut [u8], _: &mut dyn io::Write| {
+                fake_regression();
+                true
+            }) as Arc<dyn Fn(&[u8; 32], &mut [u8], &mut dyn io::Write) -> bool + Send + Sync>)
+        });
 
         let config = DeviceConfig {
             // Apple's NepTUN device runs most efficiently on a single perf-core
