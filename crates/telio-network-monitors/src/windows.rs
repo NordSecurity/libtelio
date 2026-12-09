@@ -78,7 +78,7 @@ pub fn setup_network_monitor() -> SafeHandle {
     let mut handle = HANDLE(ptr::null_mut());
 
     let result =
-        unsafe { NotifyIpInterfaceChange(AF_UNSPEC, Some(callback), None, false, &mut handle) };
+        unsafe { NotifyIpInterfaceChange(AF_UNSPEC, Some(callback), None, 0, &mut handle) };
 
     if result.is_err() {
         telio_log_error!(

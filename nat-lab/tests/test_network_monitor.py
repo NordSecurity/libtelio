@@ -59,7 +59,7 @@ async def test_network_monitor(
 
     PLATFORM_AGNOSTIC_MESSAGE = "Detected network interface modification"
     # Logged by the Windows monitor for an interface that is up
-    WIN_CONNECTED = "Connected=true"
+    WIN_CONNECTED = "Connected=1"
 
     await asyncio.sleep(DEFAULT_WAITING_TIME)
     if target_os == TargetOS.Windows:

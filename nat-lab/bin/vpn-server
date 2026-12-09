@@ -19,7 +19,7 @@ ip6tables-save -f ip6tables_backup
 
 # Start the ENS stub
 source ~/.bashrc 
-uv run --with 'grpcio==1.73.1' --with 'protobuf==6.30.2' --offline --directory /opt/bin /opt/bin/ens &
+uv run --with 'grpcio==1.86.0' --with 'protobuf==7.36.2' --offline --directory /opt/bin /opt/bin/ens &
 
 touch /ready
 

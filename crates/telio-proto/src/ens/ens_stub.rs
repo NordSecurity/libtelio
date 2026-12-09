@@ -78,6 +78,7 @@ impl ErrorNotificationService {
 /// When ENS is disabled, we should only have ring provider and there should be no need
 /// to explicitly configure the default crypto provider. But just to be on the safe side,
 /// (and handle a case where there 3rd crypto provider) we will configure ring either way.
+#[allow(deprecated)]
 pub fn install_default_crypto_provider() {
     if let Err(e) = rustls::crypto::ring::default_provider().install_default() {
         telio_log_warn!("Failed to install default crypto provider for rustls: {e:?}");

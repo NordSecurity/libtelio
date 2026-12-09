@@ -127,7 +127,7 @@ mockall = "0.15"
 mockall_double = "0.3.1"
 modifier = "0.1.0"
 nat-detect = { git = "https://github.com/NordSecurity/nat-detect.git", tag = "v0.1.10", default-features = false }
-nix = { version = "0.31.4", features = ["fs", "socket", "uio", "net"] }
+nix = { version = "0.32.0", features = ["fs", "socket", "uio", "net"] }
 ntest = "0.10"
 num_cpus = "1"
 num_enum = "0.7"
@@ -142,7 +142,7 @@ rand = "0.10.1"
 rand_core = "0.10.1"
 rand_core_compat = { version = "0.1.1", features = ["rand_core_0_6", "rand_core_0_9"] }
 regex-lite = "0.1.9"
-rstest = "0.28.0"
+rstest = "0.29.1"
 rustc-hash = "2"
 rustls-platform-verifier = "0.7.0"
 rustls = { version = "0.23", default-features = false, features = [
@@ -173,7 +173,7 @@ url = "2.5"
 uuid = { version = "1.23", features = ["v4"] }
 wireguard-uapi = { git = "https://github.com/NordSecurity/wireguard-uapi-rs.git", rev = "6ca9ce8b16a308c51d617c7235d602245ce9b7a0", features = ["ciphers_extension", "xplatform", "zeroize"], default-features = false  }
 winapi = { version = "0.3", features = ["netioapi", "ws2def", "cfgmgr32", "setupapi", "winreg", "iphlpapi", "errhandlingapi", "ifdef"] }
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
   "Win32_Networking_WinSock",
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
