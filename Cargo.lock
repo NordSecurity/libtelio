@@ -3638,6 +3638,7 @@ version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7fcffc3e5a51aaad9a99954ffc4b25bf2261192d6625ba613395ea560aef0844"
 dependencies = [
+ "rand_core 0.10.1",
  "rand_core 0.5.1",
  "rand_core 0.6.4",
  "rand_core 0.9.5",

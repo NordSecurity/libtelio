@@ -140,7 +140,7 @@ proptest-derive = "0.9.0"
 protobuf-codegen = "3.7.2"
 rand = "0.10.1"
 rand_core = "0.10.1"
-rand_core_compat = { version = "0.1.1", features = ["rand_core_0_6", "rand_core_0_9"] }
+rand_core_compat = { version = "0.1.1", features = ["rand_core_0_6", "rand_core_0_10"] }
 regex-lite = "0.1.9"
 rstest = "0.28.0"
 rustc-hash = "2"
