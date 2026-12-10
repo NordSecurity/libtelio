@@ -319,7 +319,7 @@ async fn write_client_key<W: AsyncWrite + Unpin>(
     telio_log_trace!("DERP starting with {:?}", public_key);
 
     #[cfg(not(test))]
-    let mut rng = rand_core_compat::TryRng09(rand_core_compat::rand_core_0_9::OsRng);
+    let mut rng = rand_core_compat::TryRng010(rand::rngs::SysRng);
     #[cfg(not(test))]
     let nonce = SalsaBox::generate_nonce(&mut rng);
 
@@ -332,7 +332,7 @@ async fn write_client_key<W: AsyncWrite + Unpin>(
         rand::Rng::fill_bytes(&mut rng, nonce.as_mut_slice());
         nonce
     } else {
-        let mut rng = rand_core_compat::TryRng09(rand_core_compat::rand_core_0_9::OsRng);
+        let mut rng = rand_core_compat::TryRng010(rand::rngs::SysRng);
         SalsaBox::generate_nonce(&mut rng)
     };
 
