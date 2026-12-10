@@ -35,7 +35,7 @@ use telio_wg::{
     WireGuard,
 };
 
-use super::{Entities, RequestedState, Result};
+use super::{Entities, RequestedExitNode, RequestedState, Result};
 
 pub const DEFAULT_PEER_UPGRADE_WINDOW: u64 = 15;
 
@@ -641,7 +641,10 @@ async fn consolidate_firewall<F: Firewall>(
         state.whitelist.peer_whitelists[Permissions::RoutingConnections].insert(key);
     }
 
-    if let Some(exit_node) = &requested_state.exit_node {
+    if let Some(RequestedExitNode {
+        node: exit_node, ..
+    }) = &requested_state.exit_node
+    {
         let is_vpn_exit_node =
             !iter_peers(requested_state).any(|p| p.public_key == exit_node.public_key);
 
@@ -707,7 +710,10 @@ async fn build_requested_peers_list<
     let mut exit_node_exists = false;
 
     // Add or promote exit node peer
-    if let Some(exit_node) = &requested_state.exit_node {
+    if let Some(RequestedExitNode {
+        node: exit_node, ..
+    }) = &requested_state.exit_node
+    {
         let allowed_ips: Vec<IpNet> = exit_node
             .allowed_ips
             .clone()
@@ -1571,9 +1577,13 @@ mod tests {
         let mut requested_state =
             create_requested_state(vec![(pub_key_1, vec![], false, false, false, false)]);
 
-        requested_state.exit_node = Some(ExitNode {
-            public_key: pub_key_2,
-            ..Default::default()
+        requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                public_key: pub_key_2,
+                ..Default::default()
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
 
         firewall
@@ -1614,9 +1624,13 @@ mod tests {
 
         let mut requested_state =
             create_requested_state(vec![(pub_key_1, vec![], false, false, false, false)]);
-        requested_state.exit_node = Some(ExitNode {
-            public_key: pub_key_2,
-            ..Default::default()
+        requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                public_key: pub_key_2,
+                ..Default::default()
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
         requested_state.tunnel_ips = vec![IpAddr::V4(Ipv4Addr::new(10, 5, 0, 2))];
 
@@ -1700,9 +1714,13 @@ mod tests {
             .withf(|state| state.tunnel_ips == vec![IpAddr::V4(Ipv4Addr::new(10, 5, 0, 2))])
             .return_const(());
 
-        requested_state.exit_node = Some(ExitNode {
-            public_key: pub_key_2,
-            ..Default::default()
+        requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                public_key: pub_key_2,
+                ..Default::default()
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
         consolidate_firewall(
             &requested_state,
@@ -1723,9 +1741,13 @@ mod tests {
         .await
         .unwrap();
 
-        requested_state.exit_node = Some(ExitNode {
-            public_key: pub_key_2,
-            ..Default::default()
+        requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                public_key: pub_key_2,
+                ..Default::default()
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
         consolidate_firewall(
             &requested_state,
@@ -1754,9 +1776,13 @@ mod tests {
         let mut requested_state =
             create_requested_state(vec![(pub_key_1, vec![], false, false, false, false)]);
 
-        requested_state.exit_node = Some(ExitNode {
-            public_key: pub_key_1,
-            ..Default::default()
+        requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                public_key: pub_key_1,
+                ..Default::default()
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
 
         firewall
@@ -1799,9 +1825,13 @@ mod tests {
         let mut requested_state =
             create_requested_state(vec![(pub_key_1, vec![], false, false, false, false)]);
 
-        requested_state.exit_node = Some(ExitNode {
-            public_key: pub_key_1,
-            ..Default::default()
+        requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                public_key: pub_key_1,
+                ..Default::default()
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
 
         firewall
@@ -2956,11 +2986,15 @@ mod tests {
 
         let vpn_persistent_keepalive = 4321;
         f.requested_state.keepalive_periods.vpn = Some(vpn_persistent_keepalive);
-        f.requested_state.exit_node = Some(ExitNode {
-            identifier: "".to_owned(),
-            public_key,
-            allowed_ips: Some(allowed_ips.clone()),
-            endpoint,
+        f.requested_state.exit_node = Some(RequestedExitNode {
+            node: ExitNode {
+                identifier: "".to_owned(),
+                public_key,
+                allowed_ips: Some(allowed_ips.clone()),
+                endpoint,
+            },
+            postquantum: false,
+            pq_upgrader_ip: None,
         });
         f.features.ipv6 = true;
 
