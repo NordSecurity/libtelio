@@ -1883,12 +1883,6 @@ impl Runtime {
             }
         }
 
-        // Restart the PQ key-rotation task so it opens a fresh socket on the
-        // new network interface.  We keep the existing preshared key in place
-        // so the WireGuard peer remains configured and traffic is not
-        // interrupted while the new task performs its first rekey
-        self.entities.postquantum_wg.restart_rotation();
-
         #[cfg(target_os = "android")]
         PATH_CHANGE_BROADCAST.send(());
 
