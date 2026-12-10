@@ -762,7 +762,7 @@ async fn build_requested_peers_list<
                                     .vpn,
                                 allowed_ips,
                                 preshared_key,
-                                supported_ciphers: requested_state.supported_ciphers.clone(),
+                                supported_ciphers: exit_node.supported_ciphers.clone(),
                                 ..Default::default()
                             },
                             endpoint: None,
@@ -2992,6 +2992,7 @@ mod tests {
                 public_key,
                 allowed_ips: Some(allowed_ips.clone()),
                 endpoint,
+                supported_ciphers: None,
             },
             postquantum: false,
             pq_upgrader_ip: None,
