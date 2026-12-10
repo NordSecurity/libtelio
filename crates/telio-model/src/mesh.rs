@@ -97,6 +97,9 @@ pub struct ExitNode {
     pub allowed_ips: Option<Vec<IpNet>>,
     /// Socket address of the Exit Node
     pub endpoint: Option<SocketAddr>,
+    /// Cipher suites advertised by the VPN server.
+    /// Always `None` for meshnet exit nodes, as they do not support AEAD ciphers negotiation
+    pub supported_ciphers: Option<Vec<Cipher>>,
 }
 
 /// Connection state of the node
