@@ -2,7 +2,7 @@
 
 ## Reporting a security vulnerability
 
-See <https://hackerone.com/nordsecurity?type=team> for how to report a vulnerability.
+To report a vulnerability please contact us <security@nordsec.com>.
 Findings apply only to the Nord Security owned repositories.
 Forks are not included.
 
