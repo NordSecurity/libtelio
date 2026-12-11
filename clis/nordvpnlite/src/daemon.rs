@@ -168,9 +168,12 @@ impl TelioContext {
             features.firewall = Some(Default::default());
         }
 
+        let killswitch = config.killswitch;
+        warn!("MATHIASPETERS: actual config: {config:?}");
         let handle_event = move |event: Box<Event>| {
             if let Event::Node { body } = event.as_ref() {
-                if body.state == NodeState::Connected
+                if !killswitch
+                    && body.state == NodeState::Connected
                     && body.is_exit
                     && command_tx
                         .blocking_send(TelioTaskCmd::SetExitRoutes(body.public_key))
@@ -263,6 +266,20 @@ impl TelioContext {
         }
         Ok(())
     }
+
+    fn set_exit_routes(&mut self, pubkey: Option<PublicKey>) -> Result<(), NordVpnLiteError> {
+        if let Some(ExitNodeConfig { endpoint, dns, .. }) = self.requested_exit_node.as_ref() {
+            if pubkey.is_none_or(|pubkey| endpoint.public_key == pubkey) {
+                self.interface_config_provider
+                    .set_exit_routes(&endpoint.address, dns)
+                    .inspect_err(|e| {
+                        error!("Failed to set routes for exit routing with error '{e:?}'")
+                    })?;
+                self.requested_exit_node = None;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl TelioTaskCmd {
@@ -281,20 +298,9 @@ impl TelioTaskCmd {
                 }
                 Ok(TelioTaskOutcome::Continue)
             }
-            TelioTaskCmd::SetExitRoutes(pubkey) => {
-                if let Some(ExitNodeConfig { endpoint, dns, .. }) = ctx.requested_exit_node.as_ref()
-                {
-                    if endpoint.public_key == pubkey {
-                        ctx.interface_config_provider
-                            .set_exit_routes(&endpoint.address, dns)
-                            .inspect_err(|e| {
-                                error!("Failed to set routes for exit routing with error '{e:?}'")
-                            })?;
-                        ctx.requested_exit_node = None;
-                    }
-                }
-                Ok(TelioTaskOutcome::Continue)
-            }
+            TelioTaskCmd::SetExitRoutes(pubkey) => ctx
+                .set_exit_routes(Some(pubkey))
+                .map(|_| TelioTaskOutcome::Continue),
             TelioTaskCmd::ConnectToExitNode(exit_node) => {
                 let endpoint = SocketAddr::new(
                     exit_node.endpoint.address,
@@ -335,6 +341,9 @@ impl TelioTaskCmd {
                             });
                         ctx.exit_node = exit_node;
                         ctx.requested_exit_node = Some(exit_node_config);
+                        if ctx.config.killswitch {
+                            ctx.set_exit_routes(None)?;
+                        }
                     }
                     Err(e) => {
                         error!("Failed to connect to VPN with error: {e:?}");

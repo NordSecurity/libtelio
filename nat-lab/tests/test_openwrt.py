@@ -1,10 +1,12 @@
 import asyncio
 import asyncssh
+import copy
 import pytest
 import re
 from contextlib import AsyncExitStack
 from pathlib import Path
 from tests.config import (
+    DNS_SERVER_1_IP,
     WG_SERVER,
     WG_SERVER_2,
     PHOTO_ALBUM_IP,
@@ -24,10 +26,13 @@ from tests.nordvpnlite import (
     ConfigPresetName,
     Paths,
     CONFIG_PRESETS,
+    VPNConfig,
+    VPNServer,
 )
 from tests.utils import stun
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import new_connection_raw, new_connection_by_tag
+from tests.utils.dns import query_dns
 from tests.utils.logger import log
 from tests.utils.openwrt import (
     start_logread_process,
@@ -290,6 +295,102 @@ async def test_openwrt_vpn_connection(
             == saved_servers
         )
         await wait_for_router_dns(gateway_connection, core_api_host)
+
+
+@pytest.mark.asyncio
+@pytest.mark.openwrt
+@pytest.mark.parametrize(
+    "killswitch", [False, True], ids=["killswitch-off", "killswitch-on"]
+)
+async def test_openwrt_killswitch(killswitch: bool) -> None:
+    async with AsyncExitStack() as exit_stack:
+        # There seems to be an issue with reloading a running nordvpnlite instance on OpenWRT 24.10,
+        # causing test flakiness. Therefore, this test only uses the OpenWRT 25.12 containers/VMs
+        client, gateway, nordvpnlite = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=ConnectionTag.DOCKER_OPENWRT_CLIENT_1,
+            gw_tag=ConnectionTag.VM_OPENWRT_GW_1,
+        )
+        # Do not modify the shared OpenWrt preset used by other tests.
+        nordvpnlite.config.config_data = copy.deepcopy(nordvpnlite.config.config_data)
+        nordvpnlite.config.config_data.killswitch = killswitch
+        nordvpnlite.config.config_data.vpn = VPNConfig(
+            server=VPNServer(
+                address="127.0.0.1", public_key=str(WG_SERVER["public_key"])
+            )
+        )
+
+        listening = asyncio.Event()
+
+        async def capture_stderr(output: str) -> None:
+            if "listening on" in output:
+                listening.set()
+
+        # The OpenWrt lab config uses eth1 for the gateway's WAN. Capture there,
+        # not on the LAN client, which must still be able to reach the router.
+        async with gateway.create_process(
+            [
+                "tcpdump",
+                "--immediate-mode",
+                "-l",
+                "-n",
+                "-i",
+                "eth1",
+                f"(dst host {PHOTO_ALBUM_IP} and icmp) "
+                f"or (dst host {DNS_SERVER_1_IP} and udp dst port 53)",
+            ]
+        ).run(stderr_callback=capture_stderr) as tcp_dump:
+
+            async def check_markers(existing: int = 0) -> bool:
+                markers = ("ICMP echo request", f"{DNS_SERVER_1_IP}.53:")
+                for _ in range(10):
+                    captured = tcp_dump.get_stdout()[existing:]
+                    if all(marker in captured for marker in markers):
+                        return True
+                    await asyncio.sleep(0.5)
+                return False
+
+            await asyncio.wait_for(listening.wait(), timeout=10)
+            await ping(client, PHOTO_ALBUM_IP)
+            await query_dns(client, "google.com", dns_server=DNS_SERVER_1_IP)
+            assert await check_markers(), "expected markers not found in tcpdump output"
+
+            async with nordvpnlite.start():
+                await nordvpnlite.wait_for_vpn_connecting_state()
+                await asyncio.sleep(1)
+                before = len(tcp_dump.get_stdout())
+
+                if killswitch:
+                    with pytest.raises(TimeoutError):
+                        await ping(client, PHOTO_ALBUM_IP, timeout=5)
+                    with pytest.raises(ProcessExecError):
+                        await query_dns(
+                            client, "google.com", dns_server=DNS_SERVER_1_IP
+                        )
+                else:
+                    await ping(client, PHOTO_ALBUM_IP)
+                    await query_dns(client, "google.com", dns_server=DNS_SERVER_1_IP)
+
+                if killswitch:
+                    for _ in range(10):
+                        captured = tcp_dump.get_stdout()[before:]
+                        assert not captured, f"Packets leaked on eth1: {captured}"
+                        await asyncio.sleep(0.5)
+                else:
+                    assert await check_markers(
+                        before
+                    ), "expected markers not found in tcpdump output"
+
+                nordvpnlite.config.config_data.vpn = VPNConfig(country="pl")
+                await nordvpnlite.save_config()
+                await nordvpnlite.reload()
+                await nordvpnlite.wait_for_vpn_connected_state()
+                await ping(client, PHOTO_ALBUM_IP)
+                ip = await stun.get(client, STUN_SERVER)
+                assert (
+                    ip == WG_SERVER["ipv4"]
+                ), f"wrong public IP when connected to VPN {ip}"
 
 
 @pytest.mark.asyncio

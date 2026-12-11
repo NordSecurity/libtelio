@@ -78,6 +78,7 @@ class NordVpnLiteConfig:
     override_default_wg_port: int = 1023
     dns: Optional[List[str]] = None
     post_quantum: bool = False
+    killswitch: bool = False
 
     def to_dict(self):
         data = asdict(self)
@@ -248,7 +249,11 @@ class NordVpnLite:
         return nordvpnlite
 
     async def save_config(self) -> None:
+        print(
+            f"MATHIASPETERS: saving config file. Killswitch: {self.config.config_data.killswitch}"
+        )
         content = json.dumps(self.config.config_data.to_dict(), indent=2)
+        print(f"MATHIASPETERS: config dict: {content}")
         remote_path = str(self.config.config_path)
         delimiter = f"NORDVPNLITE_CONFIG_EOF_{uuid4().hex}"
         assert delimiter not in content
