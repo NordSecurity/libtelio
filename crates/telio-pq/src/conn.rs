@@ -154,6 +154,16 @@ impl ConnKeyRotation {
     }
 }
 
+#[cfg(test)]
+impl ConnKeyRotation {
+    /// Key rotation task guard, which does nothing
+    pub fn noop() -> Self {
+        Self {
+            task: tokio::spawn(async {}),
+        }
+    }
+}
+
 impl Drop for ConnKeyRotation {
     fn drop(&mut self) {
         self.task.abort();

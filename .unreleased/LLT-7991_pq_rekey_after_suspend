@@ -1,0 +1,1 @@
+Do not miss PQ rekey with rekey_attached_to_wg_handshake when WireGuard handshake happens right after wake up from suspension
