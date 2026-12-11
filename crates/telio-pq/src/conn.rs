@@ -92,7 +92,12 @@ impl ConnKeyRotation {
                 if rekey_attached_to_wg_handshake && !retrying {
                     rekey_event.notified().await;
                 } else {
-                    ticker.tick().await;
+                    // The ticker may overshoot after suspension, so the rekey
+                    // may also be requested by the entity when it is overdue
+                    tokio::select! {
+                        _ = ticker.tick() => {}
+                        _ = rekey_event.notified() => {}
+                    }
                 }
 
                 // Dylint is unhappy about the `rekey` future size
@@ -123,6 +128,13 @@ impl ConnKeyRotation {
                     Ok(Ok(key)) => {
                         telio_log_debug!("Successful PQ REKEY");
                         retrying = false;
+                        // Rekey might have been requested by the entity, while the ticker deadline
+                        // is near or already passed (e.g. after suspension). Start the interval
+                        // anew, so the ticker does not trigger a redundant rekey right away.
+                        ticker.reset_after(rekey_interval);
+                        // Drop the rekey request, which might have been made while this
+                        // rekey was in progress, so it does not trigger a redundant rekey
+                        drain_notification(&rekey_event);
                         wg_keys.pq_shared = key.clone();
 
                         // The channel is allways open during the library operation.
@@ -164,9 +176,45 @@ impl ConnKeyRotation {
     }
 }
 
+/// Consumes a stored `notify_one` permit, if any, without waiting
+fn drain_notification(notify: &tokio::sync::Notify) {
+    // The first `enable` consumes a permit stored by an earlier `notify_one`.
+    // The `Notified` is dropped at the end of the statement, and if it got
+    // notified in the meantime, the notification is passed on, not lost.
+    let _ = std::pin::pin!(notify.notified()).enable();
+}
+
 impl Drop for ConnKeyRotation {
     fn drop(&mut self) {
         self.task.abort();
         telio_log_debug!("PQ rekey task aborted");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn drain_notification_consumes_stored_permit() {
+        let notify = tokio::sync::Notify::new();
+        notify.notify_one();
+
+        drain_notification(&notify);
+
+        let notified = tokio::time::timeout(Duration::from_secs(5), notify.notified()).await;
+        assert!(notified.is_err());
+    }
+
+    #[test]
+    fn drain_notification_keeps_later_notification() {
+        let notify = tokio::sync::Notify::new();
+
+        // Nothing to drain
+        drain_notification(&notify);
+
+        // A notification made after draining is still received
+        notify.notify_one();
+        assert!(std::pin::pin!(notify.notified()).enable());
     }
 }
