@@ -121,7 +121,6 @@ use crate::{
     hide_thread_id_in_logs,
     logging::{logs_dropped_since_last_checked, logs_dropped_until_now, LOG_CENSOR},
 };
-use telio_model::cipher::Cipher;
 
 #[derive(Debug, TError)]
 pub enum Error {
@@ -256,6 +255,25 @@ impl RequestedDeviceConfig {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct RequestedExitNode {
+    pub node: ExitNode,
+    pub postquantum: bool,
+    pub pq_upgrader_ip: Option<Ipv4Addr>,
+}
+
+impl RequestedExitNode {
+    /// The identifier is not compared, since it is randomly generated when
+    /// the app does not provide one.
+    fn matches_config(&self, config: &ConnectionConfig) -> bool {
+        self.node.public_key == config.public_key
+            && self.node.endpoint == config.endpoint
+            && self.node.allowed_ips == config.allowed_ips
+            && self.node.supported_ciphers == config.supported_ciphers
+            && self.pq_upgrader_ip == config.pq_upgrader_ip
+    }
+}
+
 #[derive(Default)]
 pub struct RequestedState {
     // WireGuard interface configuration
@@ -268,7 +286,7 @@ pub struct RequestedState {
     pub old_meshnet_config: Option<Config>,
 
     // The latest exit node passed by libtelio.connected_to_exit(...)
-    pub exit_node: Option<ExitNode>,
+    pub exit_node: Option<RequestedExitNode>,
 
     // Private key which allows us to recognize if the incoming node event
     // is disconnection from VPN node
@@ -289,9 +307,6 @@ pub struct RequestedState {
     // When non-empty, the firewall rejects outbound packets whose source IP is
     // not one of these.
     pub tunnel_ips: Vec<IpAddr>,
-
-    // Cipher suites advertised by the VPN server.
-    pub supported_ciphers: Option<Vec<Cipher>>,
 }
 
 pub struct MeshnetEntities {
@@ -1898,12 +1913,6 @@ impl Runtime {
             }
         }
 
-        // Restart the PQ key-rotation task so it opens a fresh socket on the
-        // new network interface.  We keep the existing preshared key in place
-        // so the WireGuard peer remains configured and traffic is not
-        // interrupted while the new task performs its first rekey
-        self.entities.postquantum_wg.restart_rotation();
-
         #[cfg(target_os = "android")]
         PATH_CHANGE_BROADCAST.send(());
 
@@ -2182,7 +2191,10 @@ impl Runtime {
         // If Disabling meshnet (by calling `set_config()` with `None` as the argument) need to clear exit node
         // so that the controller does not mistake it for a VPN node. See LLT-4266 for more details.
         if self.requested_state.meshnet_config.is_none() {
-            if let Some(exit_node) = self.requested_state.exit_node.as_ref() {
+            if let Some(RequestedExitNode {
+                node: exit_node, ..
+            }) = self.requested_state.exit_node.as_ref()
+            {
                 if let Some(Config {
                     peers: Some(peers), ..
                 }) = self.requested_state.old_meshnet_config.as_ref()
@@ -2324,6 +2336,25 @@ impl Runtime {
             return Err(Error::MeshnetUnavailableWithPQ);
         }
 
+        // App may call this multiple times in a quick succession with the same parameters.
+        // Restarting the PQ key exchange in such case would result in multiple handshakes being sent
+        // to the VPN server in a narrow time window, which is rejected by the server. So if the PQ
+        // connection to the same exit node is already being established (or is established), do nothing.
+        if let Some(requested) = self.requested_state.exit_node.as_mut() {
+            if requested.postquantum
+                && requested.matches_config(&config)
+                && self.entities.postquantum_wg.peer_pubkey() == Some(config.public_key)
+            {
+                telio_log_info!(
+                    "Post-quantum connection to the same exit node is already in progress, ignoring"
+                );
+                if let Some(identifier) = config.identifier {
+                    requested.node.identifier = identifier;
+                }
+                return Ok(());
+            }
+        }
+
         // Stop post quantum key rotation task if it's running
         self.entities.postquantum_wg.stop().await;
 
@@ -2357,13 +2388,14 @@ impl Runtime {
     }
 
     async fn connect_exit_node_internal(&mut self, config: ConnectionConfig) -> Result {
-        let exit_node = ExitNode {
+        let mut exit_node = ExitNode {
             identifier: config
                 .identifier
                 .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
             public_key: config.public_key,
             allowed_ips: config.allowed_ips,
             endpoint: config.endpoint,
+            supported_ciphers: config.supported_ciphers,
         };
 
         // dns socket for macos should only be bound to tunnel interface when connected to exit,
@@ -2380,14 +2412,12 @@ impl Runtime {
 
         if is_meshnet_exit_node {
             // AEAD ciphers negotiation not supported by meshnet peer
-            self.requested_state.supported_ciphers = None;
+            exit_node.supported_ciphers = None;
             if let Some(dns) = &self.entities.dns.lock().await.resolver {
                 self.reconfigure_dns_peer(dns, &dns.get_remote_exit_node_dns_servers())
                     .await?;
             }
         } else {
-            self.requested_state.supported_ciphers = config.supported_ciphers;
-
             // ENS provides no real value, when routing through meshnet's peer
             let vpn_ip = match exit_node.endpoint {
                 Some(ep) => ep.ip(),
@@ -2416,7 +2446,15 @@ impl Runtime {
             }
         }
 
-        let old_exit_node = self.requested_state.exit_node.replace(exit_node);
+        let old_exit_node = self
+            .requested_state
+            .exit_node
+            .replace(RequestedExitNode {
+                node: exit_node,
+                postquantum: config.post_quantum,
+                pq_upgrader_ip: config.pq_upgrader_ip,
+            })
+            .map(|requested| requested.node);
         wg_controller::consolidate_wg_state(&self.requested_state, &self.entities, &self.features)
             .boxed()
             .await?;
@@ -2436,7 +2474,7 @@ impl Runtime {
 
     async fn disconnect_exit_node(&mut self, node_key: &PublicKey) -> Result {
         match self.requested_state.exit_node.as_ref() {
-            Some(exit_node) if &exit_node.public_key == node_key => {
+            Some(exit_node) if &exit_node.node.public_key == node_key => {
                 self.disconnect_exit_nodes().boxed().await
             }
             _ => Err(Error::InvalidNode),
@@ -2445,8 +2483,7 @@ impl Runtime {
 
     async fn disconnect_exit_nodes(&mut self) -> Result {
         if let Some(exit_node) = self.requested_state.exit_node.take() {
-            self.requested_state.last_exit_node = Some(exit_node);
-            self.requested_state.supported_ciphers = None;
+            self.requested_state.last_exit_node = Some(exit_node.node);
 
             // for macos dns
             bind_tun::set_should_bind(false);
@@ -2504,6 +2541,7 @@ impl Runtime {
             .requested_state
             .exit_node
             .as_ref()
+            .map(|requested| &requested.node)
             .or(self.requested_state.last_exit_node.as_ref())
             .filter(|node| node.public_key == peer.public_key);
 
@@ -2806,7 +2844,7 @@ impl TaskRuntime for Runtime {
             Some(pq_event) = self.event_listeners.post_quantum_subscriber.recv() => {
                 telio_log_debug!("WG consolidation triggered by PQ event");
 
-                match (&pq_event, &self.requested_state.exit_node, &self.requested_state.last_exit_node) {
+                match (&pq_event, self.requested_state.exit_node.as_ref().map(|requested| &requested.node), &self.requested_state.last_exit_node) {
                     (telio_pq::Event::Connecting(pubkey), Some(exit), _) if exit.public_key == *pubkey  => {
                         let node = Node {
                             state: PeerState::Connecting,
@@ -2856,7 +2894,7 @@ impl TaskRuntime for Runtime {
             },
             Some((connection_error,vpn_pk)) = self.event_listeners.error_notification_service_subscriber.recv() => {
                 telio_log_debug!("Received (from vpn {vpn_pk}) connection error notification: {connection_error:?}");
-                if let Some(exit_node) = &self.requested_state.exit_node {
+                if let Some(RequestedExitNode { node: exit_node, .. }) = &self.requested_state.exit_node {
                     if exit_node.public_key == vpn_pk {
                         let mut node = match self.last_transmitted_event.get(&exit_node.public_key) {
                             Some(node) => node.clone(),
@@ -3075,7 +3113,7 @@ fn convert_connection_error(
 mod tests {
     use super::*;
     use rstest::*;
-    use std::net::Ipv6Addr;
+    use std::net::{Ipv6Addr, SocketAddr};
     use telio_model::config::{Peer, PeerBase};
     use telio_model::features::FeatureDirect;
     use telio_model::mesh::VpnConnectionError;
@@ -3444,6 +3482,188 @@ mod tests {
         rt.test_env.adapter.lock().await.checkpoint();
     }
 
+    // Drains PQ events emitted so far and returns whether any of them was a disconnect
+    fn pq_disconnect_emitted(rt: &mut Runtime) -> bool {
+        let mut disconnected = false;
+        while let Ok(event) = rt.event_listeners.post_quantum_subscriber.try_recv() {
+            disconnected |= matches!(event, telio_pq::Event::Disconnected(_));
+        }
+        disconnected
+    }
+
+    async fn start_runtime_for_pq() -> Runtime {
+        let (sender, _receiver) = tokio::sync::broadcast::channel(1);
+        let rt = Runtime::start(
+            sender,
+            DeviceConfig {
+                private_key: SecretKey::gen(),
+                ..Default::default()
+            },
+            Features::default(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        rt.test_env
+            .adapter
+            .expect_send_uapi_cmd_generic_call(1)
+            .await;
+        rt.entities
+            .wireguard_interface
+            .set_listen_port(1234)
+            .await
+            .unwrap();
+        rt.test_env.adapter.lock().await.checkpoint();
+
+        rt
+    }
+
+    #[cfg(not(windows))]
+    #[tokio::test(start_paused = true)]
+    async fn test_connect_exit_node_pq_is_idempotent() {
+        let mut rt = start_runtime_for_pq().await;
+
+        let public_key = SecretKey::gen().public();
+        let endpoint = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 51820);
+
+        // PQ keys are not fetched yet, so exit node peer is not added to WG
+        assert!(rt
+            .connect_exit_node_pq(ConnectionConfig {
+                identifier: Some("first".to_owned()),
+                public_key,
+                allowed_ips: None,
+                endpoint: Some(endpoint),
+                post_quantum: true,
+                supported_ciphers: None,
+                pq_upgrader_ip: None,
+            })
+            .await
+            .is_ok());
+        rt.test_env.adapter.lock().await.checkpoint();
+
+        let requested = rt.requested_state.exit_node.as_ref().unwrap();
+        assert!(requested.postquantum);
+        assert_eq!(rt.entities.postquantum_wg.peer_pubkey(), Some(public_key));
+        pq_disconnect_emitted(&mut rt);
+
+        // Same parameters (except identifier) - nothing should be reconfigured,
+        // the PQ key exchange must not be restarted
+        assert!(rt
+            .connect_exit_node_pq(ConnectionConfig {
+                identifier: Some("second".to_owned()),
+                public_key,
+                allowed_ips: None,
+                endpoint: Some(endpoint),
+                post_quantum: true,
+                supported_ciphers: None,
+                pq_upgrader_ip: None,
+            })
+            .await
+            .is_ok());
+        rt.test_env.adapter.lock().await.checkpoint();
+
+        assert!(!pq_disconnect_emitted(&mut rt));
+        assert_eq!(rt.entities.postquantum_wg.peer_pubkey(), Some(public_key));
+        let requested = rt.requested_state.exit_node.as_ref().unwrap();
+        assert!(requested.postquantum);
+        assert_eq!(requested.node.identifier, "second");
+    }
+
+    #[cfg(not(windows))]
+    #[tokio::test(start_paused = true)]
+    async fn test_connect_exit_node_pq_restarts_on_changed_params() {
+        let mut rt = start_runtime_for_pq().await;
+
+        let public_key = SecretKey::gen().public();
+        let endpoint = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 51820);
+        let other_endpoint = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 51821);
+
+        // PQ keys are not fetched yet, so exit node peer is not added to WG
+        assert!(rt
+            .connect_exit_node_pq(ConnectionConfig {
+                identifier: Some("first".to_owned()),
+                public_key,
+                allowed_ips: None,
+                endpoint: Some(endpoint),
+                post_quantum: true,
+                supported_ciphers: None,
+                pq_upgrader_ip: None,
+            })
+            .await
+            .is_ok());
+        rt.test_env.adapter.lock().await.checkpoint();
+        pq_disconnect_emitted(&mut rt);
+
+        // Different endpoint - PQ connection has to be re-established
+        // PQ keys are not fetched yet, so exit node peer is not added to WG
+        assert!(rt
+            .connect_exit_node_pq(ConnectionConfig {
+                identifier: Some("first".to_owned()),
+                public_key,
+                allowed_ips: None,
+                endpoint: Some(other_endpoint),
+                post_quantum: true,
+                supported_ciphers: None,
+                pq_upgrader_ip: None,
+            })
+            .await
+            .is_ok());
+        rt.test_env.adapter.lock().await.checkpoint();
+
+        assert!(pq_disconnect_emitted(&mut rt));
+        assert_eq!(
+            rt.requested_state.exit_node.as_ref().unwrap().node.endpoint,
+            Some(other_endpoint)
+        );
+
+        // Non-PQ connection to the same node - PQ has to be stopped and flag cleared
+        rt.test_env
+            .adapter
+            .expect_send_uapi_cmd_generic_call(1)
+            .await;
+        assert!(rt
+            .connect_exit_node(ConnectionConfig {
+                identifier: Some("first".to_owned()),
+                public_key,
+                allowed_ips: None,
+                endpoint: Some(other_endpoint),
+                post_quantum: false,
+                supported_ciphers: None,
+                pq_upgrader_ip: None,
+            })
+            .await
+            .is_ok());
+        rt.test_env.adapter.lock().await.checkpoint();
+
+        assert!(pq_disconnect_emitted(&mut rt));
+        assert!(!rt.requested_state.exit_node.as_ref().unwrap().postquantum);
+        assert!(rt.entities.postquantum_wg.peer_pubkey().is_none());
+
+        // PQ connection again after non-PQ one with the same params must not be ignored.
+        // PQ keys are not fetched yet, so the existing exit node peer gets removed from WG
+        rt.test_env
+            .adapter
+            .expect_send_uapi_cmd_generic_call(1)
+            .await;
+        assert!(rt
+            .connect_exit_node_pq(ConnectionConfig {
+                identifier: Some("first".to_owned()),
+                public_key,
+                allowed_ips: None,
+                endpoint: Some(other_endpoint),
+                post_quantum: true,
+                supported_ciphers: None,
+                pq_upgrader_ip: None,
+            })
+            .await
+            .is_ok());
+        rt.test_env.adapter.lock().await.checkpoint();
+
+        assert!(rt.requested_state.exit_node.as_ref().unwrap().postquantum);
+        assert_eq!(rt.entities.postquantum_wg.peer_pubkey(), Some(public_key));
+    }
+
     #[cfg(not(windows))]
     #[tokio::test(start_paused = true)]
     async fn test_duplicate_allowed_ips() {
@@ -3601,7 +3821,12 @@ mod tests {
             .await;
         assert!(rt.connect_exit_node(meshnet_config).await.is_ok());
         assert_eq!(
-            rt.requested_state.exit_node.as_ref().unwrap().public_key,
+            rt.requested_state
+                .exit_node
+                .as_ref()
+                .unwrap()
+                .node
+                .public_key,
             pubkey
         );
         rt.test_env.adapter.lock().await.checkpoint();
@@ -3612,7 +3837,12 @@ mod tests {
             .await;
         assert!(rt.set_config(&config).await.is_ok());
         assert_eq!(
-            rt.requested_state.exit_node.as_ref().unwrap().public_key,
+            rt.requested_state
+                .exit_node
+                .as_ref()
+                .unwrap()
+                .node
+                .public_key,
             pubkey
         );
         rt.test_env.adapter.lock().await.checkpoint();

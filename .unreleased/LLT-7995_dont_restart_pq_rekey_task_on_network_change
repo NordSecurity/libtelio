@@ -1,0 +1,1 @@
+Do not restart PQ key rotation task on network change, as bursts of network change notifications caused multiple PQ handshakes to be sent to the VPN server in a short time window
