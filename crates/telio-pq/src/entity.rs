@@ -27,12 +27,39 @@ struct Peer {
     /// First WireGuard handshake completed after `last_key_fetch_ts`.
     /// Tracked only with `rekey_attached_to_wg_handshake`.
     first_wg_handshake_ts: Option<SystemTime>,
+    /// Rekey was already requested since the last key exchange.
+    /// Used only with `rekey_attached_to_wg_handshake`.
+    rekey_requested: bool,
+    /// Wakes the key rotation task to perform a rekey, with `rekey_attached_to_wg_handshake`.
+    /// It is per peer, so a stored permit never leaks into the task of a restarted peer.
+    rekey_notify: Arc<tokio::sync::Notify>,
 }
 
 impl Peer {
     fn on_key_exchange(&mut self) {
         self.last_key_fetch_ts = Some(SystemTime::now());
         self.first_wg_handshake_ts = None;
+        self.rekey_requested = false;
+    }
+
+    /// Requests a PQ rekey once the session keyed with the current PSK is older than `threshold`.
+    ///
+    /// The session age is measured with wall clock from the first WireGuard handshake after the
+    /// last key exchange, so time spent in suspension is counted. Thus the rekey is not missed
+    /// even if WireGuard performs a new handshake right after wake up, before the handshake age
+    /// beyond `threshold` could have been observed.
+    fn maybe_request_rekey(&mut self, threshold: Duration) {
+        if !self.rekey_requested
+            && rekey_due(self.first_wg_handshake_ts, SystemTime::now(), threshold)
+        {
+            telio_log_debug!(
+                "PQ session is older than {}s, requesting rekey",
+                threshold.as_secs()
+            );
+            self.rekey_requested = true;
+            // Stores a permit if the key rotation task is not waiting for it at the moment
+            self.rekey_notify.notify_one();
+        }
     }
 
     fn on_wg_handshake_age(&mut self, age: Duration) {
@@ -63,7 +90,6 @@ pub struct Entity {
     sockets: Arc<telio_sockets::SocketPool>,
     chan: chan::Tx<super::Event>,
     peer: Arc<Mutex<Option<Peer>>>,
-    rekey_event: Arc<tokio::sync::Notify>,
     /// Starts PQ rekeys after WireGuard handshakes, with `rekey_attached_to_wg_handshake`
     rekey_trigger_task: Option<JoinHandle<()>>,
 }
@@ -86,42 +112,41 @@ impl crate::PostQuantum for Entity {
     }
 }
 
+/// Checks whether the PQ session started at `session_start` needs a rekey at `now`
+fn rekey_due(session_start: Option<SystemTime>, now: SystemTime, threshold: Duration) -> bool {
+    session_start.is_some_and(|ts| match now.duration_since(ts) {
+        Ok(elapsed) => elapsed > threshold,
+        // Same as in `maybe_restart`: rekey if the clock went back noticeably
+        Err(err) => err.duration() > Duration::from_secs(5),
+    })
+}
+
+// Evaluated on WireGuard handshake ages updates only. This relies on WireGuard polling publishing
+// changed age at least once per polling period, while the session with the PQ peer exists.
+// If there is no session, rekey would not help anyway and `maybe_restart` takes care of it.
 async fn filter(
     pq_peer: Arc<Mutex<Option<Peer>>>,
     mut last_handshake_ages: tokio::sync::watch::Receiver<
         HashMap<telio_model::PublicKey, Option<Duration>>,
     >,
     threshold: Duration,
-    rekey_notify: Arc<tokio::sync::Notify>,
 ) {
-    let mut last_below = true;
-
     loop {
         if last_handshake_ages.changed().await.is_err() {
             telio_log_debug!("WireGuard handshake times channel closed, stopping PQ rekey trigger");
             break;
         }
         let ages: HashMap<_, _> = last_handshake_ages.borrow().clone();
-        let pq_pubkey = pq_peer.lock().as_ref().map(|p| p.pubkey);
 
-        for (pk, age) in ages {
-            if Some(pk) == pq_pubkey {
-                if let Some(age) = age {
-                    if let Some(peer) = pq_peer.lock().as_mut().filter(|p| p.pubkey == pk) {
-                        peer.on_wg_handshake_age(age);
-                    }
-                    if age > threshold {
-                        if last_below {
-                            rekey_notify.notify_waiters();
-                        }
-                        last_below = false
-                    }
-                    if age <= threshold && !last_below {
-                        last_below = true;
-                    }
-                }
-            }
+        let mut pq_peer = pq_peer.lock();
+        let Some(peer) = pq_peer.as_mut() else {
+            continue;
+        };
+
+        if let Some(Some(age)) = ages.get(&peer.pubkey) {
+            peer.on_wg_handshake_age(*age);
         }
+        peer.maybe_request_rekey(threshold);
     }
 }
 
@@ -135,7 +160,6 @@ impl Entity {
         >,
     ) -> Self {
         let peer = Arc::new(Mutex::new(None));
-        let rekey_event = Arc::new(tokio::sync::Notify::new());
         if features.rekey_interval_s == 0 {
             telio_log_warn!("rekey_interval_s is 0, bumping to 1");
             features.rekey_interval_s = 1;
@@ -145,7 +169,6 @@ impl Entity {
                 peer.clone(),
                 last_handshake_ages,
                 Duration::from_secs(features.rekey_interval_s.into()),
-                rekey_event.clone(),
             ))
         });
         Self {
@@ -153,7 +176,6 @@ impl Entity {
             sockets,
             chan,
             peer,
-            rekey_event,
             rekey_trigger_task,
         }
     }
@@ -242,7 +264,7 @@ impl Entity {
                 p.pubkey,
                 &self.features,
                 p.pq_upgrader_ip,
-                self.rekey_event.clone(),
+                p.rekey_notify.clone(),
             );
         }
     }
@@ -295,6 +317,7 @@ impl Entity {
         peer: telio_crypto::PublicKey,
         pq_upgrader_ip: Option<Ipv4Addr>,
     ) {
+        let rekey_notify = Arc::new(tokio::sync::Notify::new());
         *self.peer.lock() = Some(Peer {
             pubkey: peer,
             wg_secret: wg_secret.clone(),
@@ -308,14 +331,142 @@ impl Entity {
                 peer,
                 &self.features,
                 pq_upgrader_ip,
-                self.rekey_event.clone(),
+                rekey_notify.clone(),
             ),
             keys: None,
             last_key_fetch_ts: None,
             first_wg_handshake_ts: None,
+            rekey_requested: false,
+            rekey_notify,
         });
 
         #[allow(mpsc_blocking_send)]
         let _ = self.chan.send(super::Event::Connecting(peer)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::watch;
+
+    const THRESHOLD: Duration = Duration::from_secs(90);
+    const NOTIFY_TIMEOUT: Duration = Duration::from_secs(5);
+
+    fn ago(secs: u64) -> SystemTime {
+        SystemTime::now() - Duration::from_secs(secs)
+    }
+
+    fn peer(pubkey: telio_crypto::PublicKey, first_wg_handshake_ts: Option<SystemTime>) -> Peer {
+        Peer {
+            pubkey,
+            wg_secret: telio_crypto::SecretKey::gen(),
+            addr: (Ipv4Addr::LOCALHOST, 0).into(),
+            pq_upgrader_ip: None,
+            _rotation_task: super::super::conn::ConnKeyRotation::noop(),
+            keys: None,
+            last_key_fetch_ts: Some(ago(300)),
+            first_wg_handshake_ts,
+            rekey_requested: false,
+            rekey_notify: Arc::new(tokio::sync::Notify::new()),
+        }
+    }
+
+    type Ages = HashMap<telio_model::PublicKey, Option<Duration>>;
+
+    fn start_filter(
+        peer: Peer,
+    ) -> (
+        watch::Sender<Ages>,
+        Arc<tokio::sync::Notify>,
+        JoinHandle<()>,
+    ) {
+        let notify = peer.rekey_notify.clone();
+        let pq_peer = Arc::new(Mutex::new(Some(peer)));
+        let (tx, rx) = watch::channel(Ages::default());
+        let task = tokio::spawn(filter(pq_peer, rx, THRESHOLD));
+        (tx, notify, task)
+    }
+
+    async fn is_notified(notify: &tokio::sync::Notify) -> bool {
+        tokio::time::timeout(NOTIFY_TIMEOUT, notify.notified())
+            .await
+            .is_ok()
+    }
+
+    #[test]
+    fn rekey_due_counts_from_session_start() {
+        let now = SystemTime::now();
+        assert!(!rekey_due(None, now, THRESHOLD));
+        assert!(!rekey_due(
+            Some(now - Duration::from_secs(60)),
+            now,
+            THRESHOLD
+        ));
+        assert!(rekey_due(
+            Some(now - Duration::from_secs(150)),
+            now,
+            THRESHOLD
+        ));
+        // Clock went back
+        assert!(!rekey_due(
+            Some(now + Duration::from_secs(1)),
+            now,
+            THRESHOLD
+        ));
+        assert!(rekey_due(
+            Some(now + Duration::from_secs(10)),
+            now,
+            THRESHOLD
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rekey_requested_when_handshake_after_suspend_hides_crossing() {
+        let pubkey = telio_crypto::SecretKey::gen().public();
+        // WireGuard handshake happened 150s ago, but the device was suspended at age 60s
+        let (tx, notify, _task) = start_filter(peer(pubkey, Some(ago(150))));
+
+        // On wake up WireGuard session is already dropped, and a fresh handshake is done
+        // before the handshake age beyond the threshold could have been observed
+        tx.send_replace(Ages::from([(pubkey, None)]));
+        tx.send_replace(Ages::from([(pubkey, Some(Duration::from_secs(1)))]));
+
+        assert!(is_notified(&notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rekey_not_requested_for_young_session() {
+        let pubkey = telio_crypto::SecretKey::gen().public();
+        let (tx, notify, _task) = start_filter(peer(pubkey, Some(ago(30))));
+
+        tx.send_replace(Ages::from([(pubkey, Some(Duration::from_secs(30)))]));
+
+        assert!(!is_notified(&notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rekey_not_requested_before_first_handshake_after_key_exchange() {
+        let pubkey = telio_crypto::SecretKey::gen().public();
+        // Last WireGuard handshake happened before the last key exchange
+        let (tx, notify, _task) = start_filter(peer(pubkey, None));
+
+        tx.send_replace(Ages::from([(pubkey, Some(Duration::from_secs(400)))]));
+
+        assert!(!is_notified(&notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rekey_requested_once_per_key_exchange() {
+        let pubkey = telio_crypto::SecretKey::gen().public();
+        let (tx, notify, _task) = start_filter(peer(pubkey, Some(ago(100))));
+
+        tx.send_replace(Ages::from([(pubkey, Some(Duration::from_secs(100)))]));
+        // Nobody waits for the notification yet, the permit has to be stored
+        tokio::task::yield_now().await;
+        assert!(is_notified(&notify).await);
+
+        tx.send_replace(Ages::from([(pubkey, Some(Duration::from_secs(101)))]));
+        assert!(!is_notified(&notify).await);
     }
 }
