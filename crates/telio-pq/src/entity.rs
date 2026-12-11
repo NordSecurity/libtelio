@@ -49,17 +49,47 @@ impl Peer {
     /// even if WireGuard performs a new handshake right after wake up, before the handshake age
     /// beyond `threshold` could have been observed.
     fn maybe_request_rekey(&mut self, threshold: Duration) {
-        if !self.rekey_requested
-            && rekey_due(self.first_wg_handshake_ts, SystemTime::now(), threshold)
-        {
-            telio_log_debug!(
-                "PQ session is older than {}s, requesting rekey",
-                threshold.as_secs()
-            );
-            self.rekey_requested = true;
-            // Stores a permit if the key rotation task is not waiting for it at the moment
-            self.rekey_notify.notify_one();
+        if rekey_due(self.first_wg_handshake_ts, SystemTime::now(), threshold) {
+            self.request_rekey(threshold);
         }
+    }
+
+    /// Requests a PQ rekey, if the regular one is overdue.
+    ///
+    /// Rekeys in the key rotation task are spaced out with approximated suspend-aware sleep,
+    /// which may overshoot the deadline by up to its check period after the device wakes up
+    /// from suspension. This is a safety net, so the rekey is still attempted before
+    /// the session is considered dead and the whole PQ session gets restarted.
+    /// The rekey is considered overdue, when not done within the retry interval
+    /// after the regular rekey interval.
+    ///
+    /// Only used when rekeys are spaced out by the rekey interval. With
+    /// `rekey_attached_to_wg_handshake` they are triggered by WireGuard polling in `filter`,
+    /// which is not affected by the approximated sleep. Moreover, with kernel WireGuard there
+    /// may be no WireGuard handshake after the key exchange for a while, so in that mode the
+    /// session must not be measured from the key exchange itself.
+    fn maybe_request_overdue_rekey(&mut self, features: &FeaturePostQuantumVPN) {
+        if features.rekey_attached_to_wg_handshake || self.keys.is_none() {
+            return;
+        }
+        let overdue_after = Duration::from_secs(features.rekey_interval_s.into())
+            + Duration::from_secs(features.handshake_retry_interval_s.into());
+        if rekey_due(self.last_key_fetch_ts, SystemTime::now(), overdue_after) {
+            self.request_rekey(overdue_after);
+        }
+    }
+
+    fn request_rekey(&mut self, session_age: Duration) {
+        if self.rekey_requested {
+            return;
+        }
+        telio_log_debug!(
+            "PQ session is older than {}s, requesting rekey",
+            session_age.as_secs()
+        );
+        self.rekey_requested = true;
+        // Stores a permit if the key rotation task is not waiting for it at the moment
+        self.rekey_notify.notify_one();
     }
 
     fn on_wg_handshake_age(&mut self, age: Duration) {
@@ -286,20 +316,24 @@ impl Entity {
     // so it is possible that ts.elapsed() returns a small negative value when called shortly after ts was saved.
     // With `rekey_attached_to_wg_handshake` the timeout runs from the first WireGuard handshake after the last
     // key exchange (RFC LLT-0120 session termination), see `Peer::session_start_ts`.
+    //
+    // Before the session is considered dead, an overdue rekey is requested here as well,
+    // see `Peer::maybe_request_overdue_rekey`.
     pub async fn maybe_restart(&self) {
         let peer = {
             let mut peer = self.peer.lock();
-            let should_restart = peer
-                .as_ref()
-                .and_then(Peer::session_start_ts)
-                .is_some_and(|ts| match ts.elapsed() {
-                    Ok(dur) => dur > REJECT_AFTER_TIME,
-                    Err(err) => err.duration() > Duration::from_secs(5),
-                });
+            let should_restart = rekey_due(
+                peer.as_ref().and_then(Peer::session_start_ts),
+                SystemTime::now(),
+                REJECT_AFTER_TIME,
+            );
 
             if should_restart {
                 peer.take()
             } else {
+                if let Some(peer) = peer.as_mut() {
+                    peer.maybe_request_overdue_rekey(&self.features);
+                }
                 None
             }
         };
@@ -468,5 +502,97 @@ mod tests {
 
         tx.send_replace(Ages::from([(pubkey, Some(Duration::from_secs(101)))]));
         assert!(!is_notified(&notify).await);
+    }
+
+    /// Rekeys spaced out by the rekey interval, overdue after 98s
+    fn interval_mode() -> FeaturePostQuantumVPN {
+        FeaturePostQuantumVPN {
+            rekey_interval_s: 90,
+            handshake_retry_interval_s: 8,
+            rekey_attached_to_wg_handshake: false,
+            ..Default::default()
+        }
+    }
+
+    fn peer_with_keys(last_key_fetch_ts: SystemTime) -> Peer {
+        let wg_secret = telio_crypto::SecretKey::gen();
+        Peer {
+            keys: Some(crate::Keys {
+                pq_shared: telio_crypto::PresharedKey::new([0u8; 32]),
+                wg_secret: wg_secret.clone(),
+            }),
+            wg_secret,
+            last_key_fetch_ts: Some(last_key_fetch_ts),
+            ..peer(telio_crypto::SecretKey::gen().public(), None)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn overdue_rekey_requested_after_overslept_ticker() {
+        // Key exchange 120s ago, device was suspended and rekey ticker did not fire yet
+        let mut peer = peer_with_keys(ago(120));
+
+        peer.maybe_request_overdue_rekey(&interval_mode());
+
+        assert!(is_notified(&peer.rekey_notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn overdue_rekey_not_requested_for_young_session() {
+        let mut peer = peer_with_keys(ago(60));
+
+        peer.maybe_request_overdue_rekey(&interval_mode());
+
+        assert!(!is_notified(&peer.rekey_notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn overdue_rekey_not_requested_without_keys() {
+        // Initial key fetch is still in progress
+        let mut peer = peer(telio_crypto::SecretKey::gen().public(), None);
+        peer.last_key_fetch_ts = Some(ago(120));
+
+        peer.maybe_request_overdue_rekey(&interval_mode());
+
+        assert!(!is_notified(&peer.rekey_notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn overdue_rekey_requested_once_per_key_exchange() {
+        let mut peer = peer_with_keys(ago(120));
+
+        peer.maybe_request_overdue_rekey(&interval_mode());
+        peer.maybe_request_overdue_rekey(&interval_mode());
+        assert!(is_notified(&peer.rekey_notify).await);
+        assert!(!is_notified(&peer.rekey_notify).await);
+
+        // After the rekey, the next overdue one can be requested again
+        peer.on_key_exchange();
+        peer.last_key_fetch_ts = Some(ago(120));
+        peer.maybe_request_overdue_rekey(&interval_mode());
+        assert!(is_notified(&peer.rekey_notify).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn overdue_rekey_not_requested_with_rekey_attached_to_wg_handshake() {
+        // Kernel WireGuard does not perform a handshake after the PSK change, so there is
+        // no WireGuard handshake since the last key exchange 40s ago
+        let mut peer = peer_with_keys(ago(40));
+        let features = FeaturePostQuantumVPN {
+            rekey_interval_s: 30,
+            handshake_retry_interval_s: 2,
+            rekey_attached_to_wg_handshake: true,
+            ..Default::default()
+        };
+
+        peer.maybe_request_overdue_rekey(&features);
+        assert!(!is_notified(&peer.rekey_notify).await);
+
+        // The same session is overdue, when rekeys are spaced out by the rekey interval
+        peer.maybe_request_overdue_rekey(&FeaturePostQuantumVPN {
+            rekey_attached_to_wg_handshake: false,
+            ..features
+        });
+        assert!(is_notified(&peer.rekey_notify).await);
     }
 }
