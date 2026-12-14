@@ -1,0 +1,58 @@
+version: 1
+lab: base
+tests: nat-lab/performance_tests
+deps: nat-lab
+mount: /libtelio
+services:
+  - cone-client-01
+  - vpn-01
+  - photo-album
+  - stun-01
+  - core-api
+  - derp-01
+  - derp-02
+  - derp-03
+  - mac-client-01
+  - windows-client-01
+  - android-client-01
+shards: 1
+pytest_args:
+  - "-m"
+  - "not nat and not linux_native and not long"
+  - "-k"
+  - "test_vpn_connection_performance"
+  - "--timeout=180"
+  - "-o"
+  - "timeout_func_only=true"
+  - "-vv"
+  - "--durations=0"
+env:
+  TELIO_BIN_PROFILE: release
+  # log_collector gates every collection path on this being set
+  NATLAB_SAVE_LOGS: "1"
+# the checkout is no artifact path, so the hook ships logs and coredumps
+after: ci/natlab_after.sh
+# the cert the prebuilt guest packages trust
+lab_files:
+  - from: nat-lab/data/core_api/test.pem
+    to: data/core_api/test.pem
+    mode: "0600"
+binaries:
+  - from: dist/bindings/python/telio.py
+    to: nat-lab/tests/uniffi/telio_bindings.py
+    mode: "0644"
+  - from: dist/linux/release/x86_64/libtelio.so
+    to: nat-lab/tests/uniffi/libtelio.so
+    mode: "0644"
+  - from: dist/linux/release/x86_64/libtelio.so.debug
+    to: nat-lab/tests/uniffi/libtelio.so.debug
+    mode: "0644"
+  - from: dist/linux/release/x86_64/libfirewall.so
+    to: nat-lab/tests/uniffi/libfirewall.so
+    mode: "0644"
+  - from: dist/darwin/macos/release/libfirewall.dylib
+    to: nat-lab/tests/uniffi/libfirewall.dylib
+    mode: "0644"
+trees:
+  - from: dist
+    to: dist
