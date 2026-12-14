@@ -9,11 +9,11 @@ class NetworkSwitcherDocker(NetworkSwitcher):
     async def switch_to_primary_network(self):
         """Add route to the "internet" (10.0.0.0/16) through $CLIENT_GATEWAY_PRIMARY"""
         await self._connection.create_process(
-            ["/libtelio/nat-lab/bin/configure_route.sh", "primary"]
+            ["/opt/bin/configure_route", "primary"]
         ).execute()
 
     async def switch_to_secondary_network(self):
         """Add route to the "internet" (10.0.0.0/16) through $CLIENT_GATEWAY_SECONDARY (Not available for common clients)"""
         await self._connection.create_process(
-            ["/libtelio/nat-lab/bin/configure_route.sh", "secondary"]
+            ["/opt/bin/configure_route", "secondary"]
         ).execute()

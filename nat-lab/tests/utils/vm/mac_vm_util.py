@@ -1,6 +1,11 @@
 import asyncssh
 import os
-from tests.config import get_root_path, LIBTELIO_BINARY_PATH_VM_MAC, UNIFFI_PATH_VM_MAC
+from tests.config import (
+    get_lab_path,
+    get_root_path,
+    LIBTELIO_BINARY_PATH_VM_MAC,
+    UNIFFI_PATH_VM_MAC,
+)
 from tests.utils.connection import Connection
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError
@@ -26,7 +31,7 @@ async def copy_binaries(
 
     DIST_PATH = f"dist/darwin/macos/{os.getenv('TELIO_BIN_PROFILE')}/x86_64/"
     LOCAL_UNIFFI_PATH = "nat-lab/tests/uniffi/"
-    LOCAL_BIN_DIR = "nat-lab/bin/"
+    LOCAL_BIN_DIR = get_lab_path("bin/")
     NATLAB_CWD = "/private/var/root/"
     files_to_copy = [
         (
@@ -75,6 +80,6 @@ async def copy_binaries(
         log.warning("Error copying libfirewall.dylib: %s", e)
 
     await asyncssh.scp(
-        get_root_path("nat-lab/bin/mac/list_interfaces_with_router_property.py"),
+        get_lab_path("bin/mac/list_interfaces_with_router_property.py"),
         (ssh_connection, f"{VM_TCLI_DIR}"),
     )

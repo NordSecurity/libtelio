@@ -14,7 +14,7 @@ _DIST_SUBPATH = f"dist/android/{os.getenv('TELIO_BIN_PROFILE', 'release')}/x86_6
 _DIST_ANDROID = f"{_MOUNT}/{_DIST_SUBPATH}"
 LIBFIREWALL_SO = get_root_path(f"{_DIST_SUBPATH}/libfirewall.so")
 _UNIFFI = f"{_MOUNT}/nat-lab/tests/uniffi"
-_BIN = f"{_MOUNT}/nat-lab/bin/android"
+_BIN = "/natlab/bin/android"
 
 
 async def copy_binaries(connection: AdbConnection) -> None:

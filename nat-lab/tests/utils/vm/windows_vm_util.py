@@ -2,6 +2,7 @@ import asyncssh
 import os
 from tests.config import (
     WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY,
+    get_lab_path,
     get_root_path,
     LIBTELIO_BINARY_PATH_WINDOWS_VM,
     UNIFFI_PATH_WINDOWS_VM,
@@ -87,7 +88,7 @@ async def copy_binaries(
 
     DIST_DIR = f"dist/windows/{os.getenv('TELIO_BIN_PROFILE')}/x86_64/"
     LOCAL_UNIFFI_DIR = "nat-lab/tests/uniffi/"
-    LOCAL_BIN_DIR = "nat-lab/bin/"
+    LOCAL_BIN_DIR = get_lab_path("bin/")
 
     files_to_copy = [
         (f"{DIST_DIR}*", VM_TCLI_DIR, False),

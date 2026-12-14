@@ -21,7 +21,11 @@ PROJECT_ROOT = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 
 # Get file path relative to project root
 def get_root_path(path: str) -> str:
-    return os.path.normpath(PROJECT_ROOT + path)
+    return os.path.normpath(os.path.join(PROJECT_ROOT, path))
+
+
+def get_lab_path(path: str) -> str:
+    return os.path.join(os.environ["NATLAB_LAB_DIR"], path)
 
 
 LAN_ADDR_MAP: Dict[ConnectionTag, Dict[str, str]] = {
@@ -213,7 +217,7 @@ LAN_ADDR_MAP_V6: Dict[ConnectionTag, str] = {
     ),
 }
 
-# Same as defined in `libtelio/nat-lab/docker-compose.yml`, 10.0.0.0/16
+# Same as defined in natlab's `labs/base/docker-compose.yml`, 10.0.0.0/16
 DOCKER_NETWORK_IP = "10.0.0.0"
 DOCKER_NETWORK_MASK = "255.255.0.0"
 STUN_SERVER = "10.0.1.1"

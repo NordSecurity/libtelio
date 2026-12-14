@@ -240,7 +240,7 @@ COREDUMP_DEST_DIR = "coredumps"
 # Where Windows Error Reporting writes its local crash dumps.
 # Must stay in sync with:
 #   - dockur_windows/scripts/enable_crash_dumps.ps1
-#   - libtelio/nat-lab/bin/windows-client (runtime fallback config)
+#   - natlab's labs/base/bin/windows-client (runtime fallback config)
 WINDOWS_DUMP_FOLDER = "C:\\CrashDumps"
 WINDOWS_REGISTRY_SNAPSHOT_DIR = "C:\\Windows\\Temp\\natlab-registry-snapshot"
 WINDOWS_REGISTRY_SNAPSHOT_ARCHIVE = "C:\\Windows\\Temp\\natlab-registry-snapshot.zip"
