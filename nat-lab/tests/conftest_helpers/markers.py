@@ -1,19 +1,8 @@
-"""Every guest a test is parametrized with must be declared by a marker of the same name.
-
-The shard plan places a test by its markers and starts a shard's services by the same
-keywords, so the two agree only as long as tests are marked. A test using
-`ConnectionTag.VM_MAC` without `@pytest.mark.mac` is eligible for a `lite` shard, which
-never started the mac guest, and fails there for a reason that looks like anything but a
-missing marker.
-
-Read from the parametrized values each item was collected with, which is where the tags
-a test actually connects to come from. A tag named in a body is not counted: those are
-mocks (`mock_connection.tag = ...`) and comparisons (`if tag == ConnectionTag.VM_MAC`),
-and charging them to the test demands guests it never touches.
-"""
+"""Guest tags a test is parametrized with need markers of the same name."""
 
 import os
 import pytest
+from enum import Enum
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection.docker_connection import (
     DOCKER_SERVICE_IDS,
@@ -21,8 +10,7 @@ from tests.utils.connection.docker_connection import (
 )
 from typing import Dict, Iterator, List, Optional, Sequence, Set
 
-# Service-name keywords that imply a capability, mirroring the lab's lab.yml. The
-# playwright runner depends_on openwrt-gw-01, so it rides with openwrt.
+# mirrors natlab's lab.yml; the playwright runner depends_on openwrt-gw-01
 CAPABILITY_BY_KEYWORD = {
     "windows": "windows",
     "mac": "mac",
@@ -54,17 +42,22 @@ def capability_of(tag: ConnectionTag) -> Optional[str]:
 def _tags_in(value: object, depth: int = 0) -> Iterator[ConnectionTag]:
     if depth > _MAX_DEPTH:
         return
-    if isinstance(value, ConnectionTag):
+    # exact type: a Mock(spec=ConnectionTag.X) passes isinstance
+    if type(value) is ConnectionTag:  # pylint: disable=unidiomatic-typecheck
         yield value
+    elif isinstance(value, (Enum, type)):
+        return
     elif isinstance(value, (list, tuple, set, frozenset)):
         for item in value:
             yield from _tags_in(item, depth + 1)
     elif isinstance(value, dict):
-        for item in value.values():
+        for key, item in value.items():
+            yield from _tags_in(key, depth + 1)
             yield from _tags_in(item, depth + 1)
     else:
-        for attribute in getattr(value, "__dict__", {}).values():
-            yield from _tags_in(attribute, depth + 1)
+        for name, attribute in getattr(value, "__dict__", {}).items():
+            if not name.startswith("__"):
+                yield from _tags_in(attribute, depth + 1)
 
 
 def required_capabilities(item: object) -> Set[str]:
@@ -94,8 +87,7 @@ def check_marked_guests(items: Sequence) -> None:
         return
     problems = unmarked_guests(items)
     if problems:
-        # UsageError rather than a bare raise: a collection hook that raises anything
-        # else is reported as an INTERNALERROR with a traceback over the message
+        # anything else raised from a collection hook becomes an INTERNALERROR
         raise pytest.UsageError(
             "these tests need a guest their markers do not declare, so a shard that "
             "skipped that guest would run them anyway:\n  "

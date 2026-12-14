@@ -1,3 +1,4 @@
+from enum import Enum
 from tests.conftest_helpers.markers import (
     capability_of,
     required_capabilities,
@@ -5,6 +6,7 @@ from tests.conftest_helpers.markers import (
 )
 from tests.helpers import SetupParameters
 from tests.utils.connection import ConnectionTag
+from unittest.mock import Mock
 
 
 class FakeItem:
@@ -17,8 +19,7 @@ class FakeItem:
         return [type("M", (), {"name": m})() for m in self._marks]
 
 
-# a table rather than parametrize: the check under test reads an item's parameters,
-# and a test parametrized over guest tags it never connects to would trip it
+# not parametrize: the check under test would read these tags as this test's guests
 EXPECTED = [
     (ConnectionTag.VM_MAC, "mac"),
     (ConnectionTag.DOCKER_MAC_GW_1, "mac"),
@@ -62,3 +63,22 @@ def test_a_marked_guest_is_accepted():
 def test_a_docker_only_test_needs_no_marker():
     item = FakeItem({"tag": ConnectionTag.DOCKER_CONE_CLIENT_1}, [])
     assert not unmarked_guests([item])
+
+
+class Peer(Enum):
+    DOCKER = ConnectionTag.DOCKER_CONE_CLIENT_1
+    MAC = ConnectionTag.VM_MAC
+
+
+def test_an_enum_member_does_not_bring_its_siblings_tags():
+    assert required_capabilities(FakeItem({"peer": Peer.DOCKER}, [])) == set()
+
+
+def test_a_mock_of_a_tag_is_not_a_tag():
+    mock = Mock(spec=ConnectionTag.VM_MAC)
+    assert required_capabilities(FakeItem({"conn": mock}, [])) == set()
+
+
+def test_tags_used_as_dict_keys_are_found():
+    item = FakeItem({"config": {ConnectionTag.VM_MAC: "x"}}, [])
+    assert required_capabilities(item) == {"mac"}
