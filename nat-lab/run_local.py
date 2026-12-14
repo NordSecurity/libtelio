@@ -212,12 +212,7 @@ def main() -> int:
 
 
 def _natlab_prefix() -> list:
-    """Run through an editable natlab when NATLAB_DIR points at a checkout.
-
-    The lab and the framework live in natlab, which is not declared as a dependency
-    here: in CI the service supplies it, and locally this stays opt-in so a checkout
-    without it is unaffected.
-    """
+    """`uv run --with-editable $NATLAB_DIR`, or nothing when NATLAB_DIR is unset."""
     natlab_dir = os.environ.get("NATLAB_DIR")
     if not natlab_dir:
         return []
@@ -228,7 +223,10 @@ def _natlab_prefix() -> list:
 
 
 def _run_tests(args) -> None:
-    pytest_cmd = _natlab_prefix() + [
+    prefix = _natlab_prefix()
+    if not prefix:
+        sys.exit("NATLAB_DIR must point at a natlab checkout: the suite imports natlab")
+    pytest_cmd = prefix + [
         "pytest",
         "-vv",
         "--durations=0",
@@ -243,6 +241,11 @@ def _run_tests(args) -> None:
         "-o",
         "timeout_func_only=true",
     ]
+
+    # the lab's state carries the test environment natlab hands the suite
+    state = os.environ.get("NATLAB_STATE")
+    if state:
+        pytest_cmd += ["--lab-state", state, "--lab-attach"]
 
     original_durations_data = {}
     input_path = None
