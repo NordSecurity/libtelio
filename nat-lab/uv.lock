@@ -1602,7 +1602,6 @@ dependencies = [
     { name = "pytest-playwright" },
     { name = "pytest-repeat" },
     { name = "pytest-rerunfailures" },
-    { name = "pytest-shard" },
     { name = "pytest-split" },
     { name = "pytest-timeout" },
     { name = "python-wireguard" },
@@ -1681,7 +1680,6 @@ requires-dist = [
     { name = "pytest-playwright", specifier = "==0.10.0" },
     { name = "pytest-repeat", specifier = "==0.9.3" },
     { name = "pytest-rerunfailures", specifier = "==16.7" },
-    { name = "pytest-shard", specifier = ">=0.1.2" },
     { name = "pytest-split", specifier = ">=0.10.0" },
     { name = "pytest-timeout", specifier = "==2.3.1" },
     { name = "python-wireguard", specifier = "==0.2.2" },
@@ -2120,18 +2118,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d1/b0/6b5337f9d59b26b0069ea3d5e863c31dc04b69e51bbfb1cf2ea6328fba87/pytest_rerunfailures-16.7.tar.gz", hash = "sha256:6956ddfb65ca1d07e7e3d99e2c5359d82300f4cb062e6049563bd2c106f72d5c", size = 59666 }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/d3/07ea35102cf2020ddaaac368d2a6f0bcc63d6523fb8918805bac3eb8b98f/pytest_rerunfailures-16.7-py3-none-any.whl", hash = "sha256:edf1886209c2b7dafe35b5bf1708d6ec40ccf6c6b357f0f02807efcec0204c99", size = 23952 },
-]
-
-[[package]]
-name = "pytest-shard"
-version = "0.1.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pytest" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c6/ca/3efa6f3b84dab83220db45997e785be726684c2c2c4267bffb7d80101c7f/pytest-shard-0.1.2.tar.gz", hash = "sha256:b86a967fbfd1c8e50295095ccda031b7e890862ee06531d5142844f4c1d1cd67", size = 3579 }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/7a/dbeb4c54e9fc3b59622f410091365f354a69cda1af10c3b83ac0ca6e6f4f/pytest_shard-0.1.2-py3-none-any.whl", hash = "sha256:407a1df385cebe1feb9b4d2e7eeee8b044f8a24f0919421233159a17c59be2b9", size = 4608 },
 ]
 
 [[package]]
