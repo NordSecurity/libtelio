@@ -24,7 +24,6 @@ dependencies = [
     "dill==0.4.1",
     "distlib==0.4.4",
     "exceptiongroup==1.2.2",
-    "grpcio-tools==1.86.0",
     "filelock==4.1.0",
     "flatten-json==0.1.14",
     "frozenlist==1.5.0",
@@ -45,7 +44,6 @@ dependencies = [
     "platformdirs==4.4.0",
     "pluggy==1.5.0",
     "propcache==0.5.4",
-    "protobuf==7.36.2",
     "psutil==7.2.2",
     "py==1.11.0",
     "pycparser==3.11",
@@ -61,7 +59,6 @@ dependencies = [
     "pytest-timeout==2.3.1",
     "pytest==8.3.3",
     "python-wireguard==0.2.2",
-    "pyyaml==6.0.2",
     "regex==2026.9.29",
     "requests==2.32.3",
     "scapy==2.6.0",
@@ -70,9 +67,7 @@ dependencies = [
     "six==1.16.0",
     "tomli==2.0.2",
     "tomlkit==0.15.2",
-    "types-protobuf==7.35.1.20260906",
     "types-psutil==7.2.2.20261111",
-    "types-pyyaml==6.0.12.20240917",
     "typing-extensions==4.16.0",
     "typing-inspect==0.9.0",
     "urllib3==2.2.3",
@@ -87,7 +82,7 @@ dependencies = [
 
 [tool.black]
 preview = true
-extend-exclude = "tests/protobuf|bin/grpc_protobuf|tests/uniffi/telio_bindings.py"
+extend-exclude = "tests/uniffi/telio_bindings.py"
 
 [tool.isort]
 profile = "black"
@@ -99,7 +94,7 @@ combine_star = true
 remove_redundant_aliases = true
 combine_as_imports = true
 no_sections = true
-skip = [".venv", "tests/protobuf", "bin/grpc_protobuf", "bin/ens", "tests/uniffi/telio_bindings.py"]
+skip = [".venv", "tests/uniffi/telio_bindings.py"]
 
 [tool.autoflake]
 remove-unused-variables = true
@@ -108,7 +103,7 @@ remove-duplicate-keys = true
 ignore-init-module-imports = true
 recursive = true
 in-place = true
-exclude = ["telio_bindings.py", "ens", "*pb2*"]
+exclude = ["telio_bindings.py"]
 
 [tool.mypy]
 check_untyped_defs = true
@@ -117,14 +112,8 @@ extra_checks = true
 strict_equality = true
 
 exclude = [
-    '^tests/protobuf',
     '^.*telio_bindings\.py',
-    '.*ens_pb2_grpc.py',
 ]
-
-[[tool.mypy.overrides]]
-module = "protobuf.*"
-ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = "uniffi.*"
@@ -154,7 +143,7 @@ init-hook = "import sys, os; sys.path.insert(0, os.getcwd())"
 
 [tool.pylint]
 max-line-length = 88
-ignore-paths = ".venv,tests/protobuf,bin/grpc_protobuf,tests/uniffi/telio_bindings.py"
+ignore-paths = ".venv,tests/uniffi/telio_bindings.py"
 
 [tool.pylint.typecheck]
 # scapy.all re-exports its protocol classes dynamically, so pylint can't see

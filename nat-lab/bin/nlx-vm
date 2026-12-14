@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-
-set -euxo pipefail
-
-# Signal readiness only once the guest is truly reachable over SSH.
-"$(dirname "$0")/wait_for_guest_ssh.sh" linux
-
-python3 /run/qga.py --timeout 180 /mnt/shared/nat-lab/bin/nordlynx
