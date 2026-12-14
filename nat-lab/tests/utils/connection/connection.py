@@ -72,9 +72,7 @@ class ConnectionTag(Enum):
 EPHEMERAL_SETUP_SET: Set[ConnectionTag] = set()
 
 
-# the single vocabulary type, shared with natlab: framework code compares
-# `connection.target_os == TargetOS.Mac`, and a second enum class of the same
-# shape silently fails every such comparison
+# shared with natlab: a second enum of the same shape fails every comparison
 from natlab.connection import (  # noqa: E402  # isort: skip
     Connection as NatlabConnection,
     TargetOS,

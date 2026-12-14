@@ -124,10 +124,7 @@ module = "tests.uniffi.telio_bindings"
 ignore_errors = true
 
 [[tool.mypy.overrides]]
-# natlab is installed only in the service job, so a checkout without it still
-# type-checks; with NATLAB_DIR set, run_local puts its src on MYPYPATH and the
-# shared vocabulary types are checked for real - that is what catches a second
-# enum or exception class of the same shape
+# not a declared dependency; run_local's NATLAB_DIR puts the real types on MYPYPATH
 module = ["natlab", "natlab.*"]
 ignore_missing_imports = true
 
