@@ -4,6 +4,7 @@ import secrets
 import subprocess
 from asyncio import Event, wait_for
 from contextlib import asynccontextmanager, AsyncExitStack
+from dataclasses import dataclass
 from datetime import datetime
 from tests.config import ANDROID_DEVICE_TMP
 from tests.utils.connection import Connection, ConnectionTag, TargetOS
@@ -35,6 +36,21 @@ PKTMON_MAX_SEGMENTS = 8
 TCPDUMP_START_EVENT_TIMEOUT_S = 10
 
 
+@dataclass(frozen=True)
+class TcpDumpStdout:
+    """Print decoded packets to stdout, using the caller's filter as-is."""
+
+
+@dataclass(frozen=True)
+class TcpDumpFile:
+    """Write packets to a pcap file, using the default path if none is given."""
+
+    path: Optional[str] = None
+
+
+TcpDumpOutput = TcpDumpStdout | TcpDumpFile
+
+
 class TcpDump:
     """tcpdump-based packet capture for Linux and Mac; use PktmonCapture on Windows."""
 
@@ -44,7 +60,7 @@ class TcpDump:
     command: list[str]
     stdout: str
     stderr: str
-    output_file: Optional[str]
+    output_file: TcpDumpOutput
     output_notifier: OutputNotifier
     count: Optional[int]
 
@@ -54,7 +70,7 @@ class TcpDump:
         flags: Optional[list[str]] = None,
         expressions: Optional[list[str]] = None,
         interfaces: Optional[list[str]] = None,
-        output_file: Optional[str] = None,
+        output_file: TcpDumpOutput = TcpDumpFile(),
         count: Optional[int] = None,
         session: bool = False,
     ) -> None:
@@ -364,7 +380,7 @@ def build_tcpdump_command(
     flags: Optional[list[str]] = None,
     expressions: Optional[list[str]] = None,
     interfaces: Optional[list[str]] = None,
-    output_file: Optional[str] = None,
+    output_file: TcpDumpOutput = TcpDumpFile(),
     count: Optional[int] = None,
     include_ssh: bool = False,
     using_sudo: bool = False,
@@ -386,10 +402,8 @@ def build_tcpdump_command(
         # (-U) to avoid losing the last block as a truncated savefile.
         command += ["-U"]
 
-    if output_file:
-        command += ["-w", output_file]
-    else:
-        command += ["-w", PCAP_FILE_PATH[target_os]]
+    if isinstance(output_file, TcpDumpFile):
+        command += ["-w", output_file.path or PCAP_FILE_PATH[target_os]]
 
     if interfaces:
         command += ["-i", ",".join(interfaces)]
@@ -402,8 +416,9 @@ def build_tcpdump_command(
     if flags:
         command += flags
 
-    if not include_ssh:
-        command += ["--immediate-mode"]
+    if isinstance(output_file, TcpDumpStdout) or not include_ssh:
+        command += ["--immediate-mode", "-l"]
+    if isinstance(output_file, TcpDumpFile) and not include_ssh:
         command += ["port not 22"]
 
     if expressions:
@@ -513,7 +528,7 @@ async def make_local_tcpdump():
         None,
         None,
         ["any"],
-        "logs/local.pcap",
+        TcpDumpFile("logs/local.pcap"),
         None,
         include_ssh=False,
         using_sudo=using_sudo,

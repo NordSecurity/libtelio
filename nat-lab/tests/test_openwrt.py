@@ -329,16 +329,12 @@ async def test_openwrt_ip_leaks(
         async with nordvpnlite.start():
             log.debug("NordVPN Lite started, waiting for connected vpn state...")
             await nordvpnlite.wait_for_vpn_connected_state()
-            async with photo_album_connection.create_process(
-                [
-                    "tcpdump",
-                    "--immediate-mode",
-                    "-l",
-                    "-i",
-                    "eth0",
-                    "-nn",
-                    "not arp",
-                ]
+            async with TcpDump(
+                photo_album_connection,
+                flags=["-nn"],
+                expressions=["not arp"],
+                interfaces=["eth0"],
+                output_file=TcpDumpStdout(),
             ).run() as tcp_dump:
                 await ping(gateway_connection, PHOTO_ALBUM_IP)
                 await ping(client_connection, PHOTO_ALBUM_IP)
