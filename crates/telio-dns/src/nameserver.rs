@@ -44,7 +44,8 @@ pub(crate) const IPV6_HEADER: usize = 40; // bytes
 pub(crate) const MAX_PACKET: usize = 2048;
 pub(crate) const UDP_HEADER: usize = 8;
 const TCP_MIN_HEADER: usize = 20;
-const MAX_CONCURRENT_QUERIES: usize = 256;
+/// Maximum number of DNS queries that the nameserver processes at the same time.
+pub const MAX_CONCURRENT_QUERIES: usize = 256;
 const IDLE_TIME: Duration = Duration::from_secs(1);
 
 /// Timeout for one upstream DNS query attempt

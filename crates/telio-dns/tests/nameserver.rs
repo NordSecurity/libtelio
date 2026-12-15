@@ -18,7 +18,7 @@ use std::{
     str::FromStr,
     sync::Arc,
 };
-use telio_dns::{LocalNameServer, NameServer, Records};
+use telio_dns::{LocalNameServer, NameServer, Records, MAX_CONCURRENT_QUERIES};
 use telio_model::{constants::DNS_PORT, features::TtlValue};
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
@@ -41,6 +41,7 @@ const MAX_PACKET: usize = 2048;
 const USE_RAW_FORWARDER: bool = true;
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
+const FLOOD_QUERIES: usize = 4 * MAX_CONCURRENT_QUERIES;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DnsResponse {
@@ -187,11 +188,9 @@ impl WGClient {
         }
     }
 
-    async fn send_dns_request(&self, query: &str, test_type: DnsTestType) -> Option<DnsResponse> {
+    async fn send_dns_request_no_wait(&self, query: &str, test_type: DnsTestType) {
         let request = WGClient::build_dns_request(query, test_type);
-
         let mut sending_buffer = vec![0u8; MAX_PACKET];
-        let mut receiving_buffer = vec![0u8; MAX_PACKET];
 
         match self
             .tunnel
@@ -208,6 +207,30 @@ impl WGClient {
             TunnResult::Err(e) => panic!("Encapsulate error: {:?}", e),
             _ => panic!("Unexpected TunnResult while sending the dns request"),
         }
+    }
+
+    /// Returns the highest number of alive tasks seen during the flood.
+    async fn flood(&self) -> usize {
+        let metrics = tokio::runtime::Handle::current().metrics();
+        let mut peak = 0;
+        for i in 0..FLOOD_QUERIES {
+            self.send_dns_request_no_wait(
+                &format!("flood{}.example.com", i),
+                DnsTestType::CorrectIpv4,
+            )
+            .await;
+            // Let the nameserver read the packet, so the socket buffer does not drop it.
+            tokio::task::yield_now().await;
+            peak = peak.max(metrics.num_alive_tasks());
+        }
+        peak
+    }
+
+    async fn send_dns_request(&self, query: &str, test_type: DnsTestType) -> Option<DnsResponse> {
+        self.send_dns_request_no_wait(query, test_type).await;
+
+        let mut sending_buffer = vec![0u8; MAX_PACKET];
+        let mut receiving_buffer = vec![0u8; MAX_PACKET];
 
         let result = timeout(
             RESPONSE_TIMEOUT,
@@ -1530,4 +1553,72 @@ async fn dns_request_local_nord_with_hickory_forwarder() {
     .expect("Test timeout")
     .expect("Expected some DNS response");
     assert_a_records!(response, address);
+}
+
+async fn blackhole_nameserver() -> Arc<RwLock<LocalNameServer>> {
+    let (blackhole_addr, _bh_handle) =
+        spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
+
+    let nameserver = LocalNameServer::new(&[], USE_RAW_FORWARDER)
+        .await
+        .expect("Failed to create a LocalNameServer");
+    nameserver
+        .forward_to_addrs(&[blackhole_addr])
+        .await
+        .expect("Failed to set stub upstream");
+    nameserver
+}
+
+
+// LLT-7993 should fix it
+#[tokio::test]
+#[should_panic(expected = "query tasks alive after")]
+async fn dns_flood_does_not_queue_unbounded_tasks() {
+    let nameserver = blackhole_nameserver().await;
+    let (client, _) = init_client_and_server(None, nameserver, TtlValue(60)).await;
+    client.do_handshake().await;
+
+    let tasks_before = tokio::runtime::Handle::current()
+        .metrics()
+        .num_alive_tasks();
+    let queued = client.flood().await.saturating_sub(tasks_before);
+    assert!(
+        queued <= MAX_CONCURRENT_QUERIES,
+        "{} query tasks alive after {} queries, limit is {}",
+        queued,
+        FLOOD_QUERIES,
+        MAX_CONCURRENT_QUERIES
+    );
+}
+
+
+// LLT-7993 should fix it
+#[tokio::test]
+#[should_panic(expected = "No .nord answer during the flood")]
+async fn dns_flood_does_not_block_nord_queries() {
+    let mut records = Records::new();
+    let address = vec![IpAddr::V4(Ipv4Addr::new(100, 100, 100, 100))];
+    records.insert(String::from("test.nord."), address.clone());
+
+    let nameserver = blackhole_nameserver().await;
+    let (client, _) =
+        init_client_and_server(Some(("nord".into(), records)), nameserver, TtlValue(60)).await;
+    client.do_handshake().await;
+
+    let before_flood = client
+        .send_dns_request("test.nord", DnsTestType::CorrectIpv4)
+        .await
+        .expect("Expected some DNS response");
+    assert_a_records!(before_flood, address);
+
+    client.flood().await;
+
+    let during_flood = timeout(
+        Duration::from_secs(1),
+        client.send_dns_request("test.nord", DnsTestType::CorrectIpv4),
+    )
+    .await
+    .expect("No .nord answer during the flood")
+    .expect("Expected some DNS response");
+    assert_a_records!(during_flood, address);
 }
