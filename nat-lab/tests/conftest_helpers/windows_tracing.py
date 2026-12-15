@@ -32,6 +32,8 @@ class WindowsTracer:
     script: str
     # Files the script's Stop action leaves in WINDOWS_TRACE_VM_DIR
     outputs: tuple[str, ...]
+    # Files the script needs next to it on the VM
+    resources: tuple[str, ...] = ()
 
 
 WINDOWS_TRACERS = [
@@ -39,6 +41,7 @@ WINDOWS_TRACERS = [
         "regaudit", "regaudit.ps1", ("regaudit.csv", "regaudit.evtx", "tasklist.csv")
     ),
     WindowsTracer("pnp", "pnp.ps1", ("pnp-events.csv", "pnp-devices.txt")),
+    WindowsTracer("wpr", "wpr.ps1", ("wpr.etl",), resources=("wireguard.wprp",)),
 ]
 
 
@@ -131,10 +134,11 @@ class WindowsTracing:
             )
             for tracer in self._tracers:
                 try:
-                    await connection.upload_file(
-                        os.path.join(WINDOWS_TRACE_SCRIPTS_DIR, tracer.script),
-                        _vm_path(tracer.script),
-                    )
+                    for file_name in (tracer.script, *tracer.resources):
+                        await connection.upload_file(
+                            os.path.join(WINDOWS_TRACE_SCRIPTS_DIR, file_name),
+                            _vm_path(file_name),
+                        )
                     # Recorded first: a Start that fails half way still needs a Stop.
                     self._started.append(tracer)
                     await _run_tracer(connection, tracer, "Start")
