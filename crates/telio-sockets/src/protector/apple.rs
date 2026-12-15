@@ -674,10 +674,11 @@ mod tests {
             let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
             let fd = udp.as_raw_fd();
 
-            MakeExternalNeptun::make_external(&pool, fd);
+            let guard = MakeExternalNeptun::make_external(&pool, fd);
             assert!(sockets.lock().sockets.contains(&fd));
 
-            // NepTUN closes the socket, it has no way to tell the protector about it
+            // NepTUN drops the guard right before it closes the socket
+            drop(guard);
             drop(udp);
 
             assert!(!sockets.lock().sockets.contains(&fd));
@@ -698,13 +699,15 @@ mod tests {
             let fd = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
                 .unwrap()
                 .into_raw_fd();
-            MakeExternalNeptun::make_external(&pool, fd);
+            let guard = MakeExternalNeptun::make_external(&pool, fd);
 
             // A socket which stays registered, it shows that rebinding writes to sockets at all
             let (registered, registered_peer) = UnixDatagram::pair().unwrap();
-            MakeExternalNeptun::make_external(&pool, registered.as_raw_fd());
+            let _registered_guard =
+                MakeExternalNeptun::make_external(&pool, registered.as_raw_fd());
 
-            // NepTUN closes the socket, it has no way to tell the protector about it.
+            // NepTUN drops the guard right before it closes the socket
+            drop(guard);
             // dup2 closes the socket and gives its descriptor number to an unrelated one in
             // a single step, as when the number is taken by something else in the process.
             let (unrelated, unrelated_peer) = UnixDatagram::pair().unwrap();
