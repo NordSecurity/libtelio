@@ -461,6 +461,7 @@ export NATLAB_SKIP_SETUP_CHECKS=1
 - NATLAB_WINDOWS_TRACE
   - Comma separated tracers (or `all`) to run on the Windows VM around each windows test; their output is saved to the test log directory with a `windows_` prefix. See [python.WindowsTracing](tests/conftest_helpers/windows_tracing.py) and the scripts in [data/windows_tracing](data/windows_tracing).
   - `regaudit`: audits all access to the WireGuard / Wintun adapter registry keys, recording which process created, read, changed or deleted them.
+  - `pnp`: Plug and Play, driver install, service and network profile events, plus WireGuard / Wintun device snapshots before and after the test.
 - NATLAB_REDUCE_PARALLEL_LINKERS
   - Lower parallel linkers during builds to reduce memory pressure; mentioned in Troubleshooting.
 - TELIO_BIN_PROFILE

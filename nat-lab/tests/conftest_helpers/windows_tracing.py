@@ -38,6 +38,7 @@ WINDOWS_TRACERS = [
     WindowsTracer(
         "regaudit", "regaudit.ps1", ("regaudit.csv", "regaudit.evtx", "tasklist.csv")
     ),
+    WindowsTracer("pnp", "pnp.ps1", ("pnp-events.csv", "pnp-devices.txt")),
 ]
 
 
