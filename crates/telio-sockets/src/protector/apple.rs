@@ -410,6 +410,7 @@ fn get_service_order(store: &SCDynamicStore) -> Option<Vec<String>> {
 
 fn get_primary_interface_names() -> Vec<String> {
     let mut primary_ipv4_interface_names = Vec::new();
+    let mut routerless_ipv4_interface_names = Vec::new();
     let Some(store) = dynamic_store::SCDynamicStoreBuilder::new("primary-service-store").build()
     else {
         telio_log_warn!("Failed to get SCDynamicStore instance");
@@ -427,10 +428,28 @@ fn get_primary_interface_names() -> Vec<String> {
                     .find(unsafe { schema_definitions::kSCPropInterfaceName }.to_void())
                     .map(|ptr| unsafe { CFString::wrap_under_get_rule(*ptr as CFStringRef) });
                 if let Some(interface_name) = interface_name {
-                    primary_ipv4_interface_names.push(interface_name.to_string());
+                    // Services without a router (e.g. link-local only) can't reach the VPN server
+                    let has_router = primary_service_dictionary
+                        .find(unsafe { schema_definitions::kSCPropNetIPv4Router }.to_void())
+                        .is_some();
+                    if has_router {
+                        primary_ipv4_interface_names.push(interface_name.to_string());
+                    } else {
+                        telio_log_debug!(
+                            "Skipping interface {interface_name} of service {service}: no IPv4 router"
+                        );
+                        routerless_ipv4_interface_names.push(interface_name.to_string());
+                    }
                 }
             }
         }
+    }
+
+    // Routes may be managed outside of configd (e.g. `route add default ...`), in which case no
+    // service has a router. Don't filter then, rather than leaving sockets unbound.
+    if primary_ipv4_interface_names.is_empty() {
+        telio_log_debug!("No IPv4 service has a router, using all of them");
+        primary_ipv4_interface_names = routerless_ipv4_interface_names;
     }
 
     let mut interface_names_in_os_preference_order: Vec<String> =
@@ -439,6 +458,13 @@ fn get_primary_interface_names() -> Vec<String> {
         "Discovered these primary IPv4 interfaces for use in socket binding: {:?} (OS pereference order: {interface_names_in_os_preference_order:?})",
         primary_ipv4_interface_names
     );
+
+    // Until NWPathMonitor delivers its first satisfied path, the OS preference order is
+    // unknown. Fall back to the SCDynamicStore service order instead of leaving sockets
+    // unbound, which with `includeAllNetworks` routes them into the tunnel.
+    if interface_names_in_os_preference_order.is_empty() {
+        return primary_ipv4_interface_names;
+    }
 
     interface_names_in_os_preference_order
         .retain(|name| primary_ipv4_interface_names.contains(name));
