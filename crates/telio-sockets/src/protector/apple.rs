@@ -630,6 +630,105 @@ mod tests {
             );
         }
     }
+
+    #[cfg(all(target_os = "macos", feature = "neptun"))]
+    mod sockets_closed_by_neptun {
+        use std::{
+            io::ErrorKind,
+            net::{Ipv4Addr, UdpSocket},
+            os::{
+                fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd},
+                unix::net::UnixDatagram,
+            },
+            sync::Arc,
+        };
+
+        use neptun::device::MakeExternalNeptun;
+        use parking_lot::{Mutex, RwLock};
+
+        use crate::{
+            protector::platform::{
+                NativeProtector, SocketWatcher, Sockets, INTERFACE_NAMES_IN_OS_PREFERENCE_ORDER,
+            },
+            SocketPool,
+        };
+
+        /// Pool with the socket list of its protector, without the monitors,
+        /// so that sockets are rebound only when the test asks for it.
+        fn pool() -> (SocketPool, Arc<Mutex<Sockets>>) {
+            let sockets = Arc::new(Mutex::new(Sockets::new()));
+            let protector = NativeProtector {
+                socket_watcher: Some(SocketWatcher {
+                    sockets: sockets.clone(),
+                    monitor: tokio::spawn(async { Ok(()) }),
+                    nw_monitor: tokio::spawn(async { Ok(()) }),
+                }),
+                tunnel_interface: RwLock::new(None),
+            };
+            (SocketPool::new(protector), sockets)
+        }
+
+        #[tokio::test]
+        async fn closed_socket_is_forgotten() {
+            let (pool, sockets) = pool();
+            let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let fd = udp.as_raw_fd();
+
+            MakeExternalNeptun::make_external(&pool, fd);
+            assert!(sockets.lock().sockets.contains(&fd));
+
+            // NepTUN closes the socket, it has no way to tell the protector about it
+            drop(udp);
+
+            assert!(!sockets.lock().sockets.contains(&fd));
+        }
+
+        #[tokio::test]
+        async fn rebind_all_does_not_write_to_reused_descriptor() {
+            let (pool, sockets) = pool();
+            // Sockets are rebound only when there is a tunnel interface and a primary interface
+            // other than the tunnel one, the monitors which normally provide them are not running.
+            sockets.lock().tunnel_interface = Some(u64::MAX);
+            *INTERFACE_NAMES_IN_OS_PREFERENCE_ORDER.lock() = nix::net::if_::if_nameindex()
+                .unwrap()
+                .iter()
+                .map(|interface| interface.name().to_string_lossy().into_owned())
+                .collect();
+
+            let fd = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+                .unwrap()
+                .into_raw_fd();
+            MakeExternalNeptun::make_external(&pool, fd);
+
+            // A socket which stays registered, it shows that rebinding writes to sockets at all
+            let (registered, registered_peer) = UnixDatagram::pair().unwrap();
+            MakeExternalNeptun::make_external(&pool, registered.as_raw_fd());
+
+            // NepTUN closes the socket, it has no way to tell the protector about it.
+            // dup2 closes the socket and gives its descriptor number to an unrelated one in
+            // a single step, as when the number is taken by something else in the process.
+            let (unrelated, unrelated_peer) = UnixDatagram::pair().unwrap();
+            assert_eq!(unsafe { libc::dup2(unrelated.as_raw_fd(), fd) }, fd);
+            let _reused = unsafe { OwnedFd::from_raw_fd(fd) };
+
+            sockets.lock().rebind_all();
+
+            let mut buf = [0; 1];
+            registered_peer.set_nonblocking(true).unwrap();
+            assert_eq!(
+                registered_peer.recv(&mut buf).ok(),
+                Some(0),
+                "rebind_all has not written to a registered socket, \
+                 is there a primary IPv4 network interface?"
+            );
+            unrelated_peer.set_nonblocking(true).unwrap();
+            assert_eq!(
+                unrelated_peer.recv(&mut buf).map_err(|e| e.kind()),
+                Err(ErrorKind::WouldBlock),
+                "rebind_all has written to a descriptor of a closed socket"
+            );
+        }
+    }
 }
 
 fn get_dynamic_store(sockets: Weak<Mutex<Sockets>>) -> Option<SCDynamicStore> {
