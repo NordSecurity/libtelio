@@ -1,5 +1,14 @@
 <!-- Note: this file is auto-generated. See CONTRIBUTING.md for details. -->
 
+### v8.1.3
+### ****
+---
+* LLT-7991: Make connect_to_exit_node_postquantum idempotent when called repeatedly with the same parameters and rate-limit re-key events on bursts of network change notifications
+* LLT-7995: Do not restart PQ key rotation task on network change, as bursts of network change notifications caused multiple PQ handshakes to be sent to the VPN server in a short time window
+* LLT-7996: Request overdue PQ rekey before restarting PQ session, as rekey timer may overshoot after wake up from suspension
+
+<br>
+
 ### v8.0.4
 ### ****
 ---
