@@ -178,6 +178,17 @@ where
     false
 }
 
+/// The OS error of a failed wireguard-nt call. rustguard.dll returns its error codes instead of
+/// setting the last error, so `IOError::last_os_error()` does not hold them.
+fn os_error(err: &WireGuardNTError) -> IOError {
+    match err {
+        WireGuardNTError::Driver(e) | WireGuardNTError::Windows(_, e) => {
+            IOError::from_raw_os_error(e.raw_os_error().unwrap_or(-1))
+        }
+        _ => IOError::from_raw_os_error(-1),
+    }
+}
+
 /// Telio wrapper around wireguard-nt
 pub struct WindowsNativeWg {
     // Object holding the adapter handle and associated wireguard functionality
@@ -642,7 +653,7 @@ impl WindowsNativeWg {
         enable_guid_rotation: bool,
         mtu: Option<u32>,
     ) -> std::result::Result<Self, AdapterError> {
-        const SWD_WIREGUARD: &str = r"SYSTEM\CurrentControlSet\Enum\SWD\WireGuard";
+        const SWD_WIREGUARD: &str = r"SYSTEM\CurrentControlSet\Enum\SWD\RustGuard";
         telio_log_debug!("Print registry before adapter creation!");
         Self::print_registry_key_contents(HKEY_LOCAL_MACHINE, service::GUID_DEVINTERFACE_NET_STR);
         Self::print_registry_key_contents(HKEY_LOCAL_MACHINE, SWD_WIREGUARD);
@@ -660,7 +671,7 @@ impl WindowsNativeWg {
         };
         telio_log_debug!("Starting adapter creation from GUID slot {}", first_slot);
 
-        let dll_path = "wireguard.dll";
+        let dll_path = "rustguard.dll";
         let mut backoff_secs = CREATE_ADAPTER_INITIAL_BACKOFF_SECS;
         let mut attempt = 0;
         let mut wg_dev = loop {
@@ -719,9 +730,9 @@ impl WindowsNativeWg {
             name,
             enable_dynamic_wg_nt_control.is_some()
         );
-        if !service::wait_for_service("WireGuard", service::DEFAULT_SERVICE_WAIT_TIMEOUT) {
+        if !service::wait_for_service("RustGuard", service::DEFAULT_SERVICE_WAIT_TIMEOUT) {
             return Err(AdapterError::from(Error::Fail(
-                "WireGuard service not running".to_string(),
+                "RustGuard service not running".to_string(),
             )));
         }
         if !wg_dev
@@ -811,8 +822,8 @@ impl WindowsNativeWg {
                             AdapterState::Down
                         }
                     }
-                    Err(_) => {
-                        let err = IOError::last_os_error();
+                    Err(e) => {
+                        let err = os_error(&e);
                         telio_log_warn!("Failed to get adapter state, last error: {err:?}");
                         os_error_code.store(err.raw_os_error().unwrap_or(-1), Ordering::Relaxed);
                         return ControlFlow::Continue(());
@@ -838,11 +849,10 @@ impl WindowsNativeWg {
                     AdapterState::Down => self.adapter.down(),
                 };
 
-                if success.is_ok() {
-                    return ControlFlow::Break(());
-                }
-
-                let err = IOError::last_os_error();
+                let err = match success {
+                    Ok(()) => return ControlFlow::Break(()),
+                    Err(e) => os_error(&e),
+                };
                 telio_log_warn!(
                     "Failed to set adapter state to {want_adapter_state:?}, last error: {err:?}"
                 );
@@ -1172,7 +1182,8 @@ mod tests {
 
     /// Slot 0 must keep producing the GUID that shipped before the pool was introduced,
     /// otherwise every existing installation loses its adapter identity on upgrade.
-    /// The expected value is the one observed in `SWD\WireGuard\{...}` on a live machine.
+    /// The expected value is the one observed in `SWD\WireGuard\{...}` on a live machine;
+    /// rustguard-nt keeps it, under its own enumerator `SWD\RustGuard`.
     #[test]
     fn primary_slot_guid_is_unchanged() {
         assert_eq!(
@@ -1183,7 +1194,7 @@ mod tests {
         );
         assert_eq!(
             WindowsNativeWg::own_instance_id("NordLynx", PRIMARY_GUID_SLOT),
-            r"SWD\WireGuard\{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}"
+            r"SWD\RustGuard\{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}"
         );
     }
 
