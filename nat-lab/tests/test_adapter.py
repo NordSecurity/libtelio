@@ -250,7 +250,7 @@ async def test_adapter_service_loading(
             [
                 "sc",
                 "delete",
-                "WireGuard",
+                "RustGuard",
             ]
         ).execute()
     except ProcessExecError:

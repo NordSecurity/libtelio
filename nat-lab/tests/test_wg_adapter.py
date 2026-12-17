@@ -24,7 +24,7 @@ from tests.utils.process import ProcessExecError
 from tests.utils.router import IPStack
 from typing import List
 
-WG_NT_DLL_NAME = "wireguard.dll"
+WG_NT_DLL_NAME = "rustguard.dll"
 WG_NT_DLL_HIDDEN_NAME = f"{WG_NT_DLL_NAME}.hidden"
 WG_NT_DLL = f"{UNIFFI_PATH_WINDOWS_VM}{WG_NT_DLL_NAME}"
 WG_NT_DLL_HIDDEN = f"{UNIFFI_PATH_WINDOWS_VM}{WG_NT_DLL_HIDDEN_NAME}"
@@ -38,7 +38,7 @@ KILL_LIBTELIO_REMOTE_CMD = ["taskkill", "/T", "/F", "/IM", "python.exe"]
 FIRST_START_LOG_SUFFIX = "_first_start"
 
 NET_CLASS_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\Network\{4d36e972-e325-11ce-bfc1-08002be10318}"
-SWD_WIREGUARD_KEY = r"HKLM\SYSTEM\CurrentControlSet\Enum\SWD\WireGuard"
+SWD_WIREGUARD_KEY = r"HKLM\SYSTEM\CurrentControlSet\Enum\SWD\RustGuard"
 
 PROXY_READY_POLL_INTERVAL_S = 0.5
 FIRST_ADAPTER_CREATION_ATTEMPT_TIMEOUT_S = 60
@@ -78,7 +78,7 @@ async def test_wg_adapter_cleanup_loop_clean_shutdown(
 
             conn, *_ = [conn.connection for conn in env.connections]
             assert (
-                "WireGuard" in (
+                "RustGuard" in (
                     await conn.create_process(QUERY_CMD).execute()
                 ).get_stdout()
             )
@@ -86,7 +86,7 @@ async def test_wg_adapter_cleanup_loop_clean_shutdown(
         # After clean exit, verify adapter was properly cleaned up
         async with new_connection_by_tag(conn_tag) as conn:
             assert (
-                "WireGuard" not in (
+                "RustGuard" not in (
                     await conn.create_process(QUERY_CMD).execute()
                 ).get_stdout()
             )

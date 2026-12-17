@@ -96,7 +96,7 @@ async def copy_binaries(
         (f"{LOCAL_UNIFFI_DIR}serialization.py", VM_UNIFFI_DIR, False),
         (f"{DIST_DIR}telio.dll", f"{VM_UNIFFI_DIR}", False),
         (f"{DIST_DIR}sqlite3.dll", VM_UNIFFI_DIR, True),
-        (f"{DIST_DIR}wireguard.dll", VM_UNIFFI_DIR, False),
+        (f"{DIST_DIR}rustguard.dll", VM_UNIFFI_DIR, False),
         (f"{LOCAL_BIN_DIR}multicast.py", VM_TCLI_DIR, False),
     ]
 
@@ -120,6 +120,10 @@ async def get_network_interface_tunnel_keys(connection):
     lines = result.get_stdout().splitlines()
     keys = []
     for i, line in enumerate(lines):
-        if "WireGuard Tunnel" in line or "Wintun Userspace Tunnel" in line:
+        if (
+            "RustGuard Tunnel" in line
+            or "WireGuard Tunnel" in line
+            or "Wintun Userspace Tunnel" in line
+        ):
             keys.append(lines[i - 1])
     return keys

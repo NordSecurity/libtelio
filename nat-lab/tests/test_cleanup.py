@@ -13,7 +13,7 @@ from tests.utils.vm.windows_vm_util import get_network_interface_tunnel_keys
 @pytest.mark.parametrize(
     "adapter_type, name",
     [
-        (TelioAdapterType.WINDOWS_NATIVE_TUN, "WireGuard Tunnel"),
+        (TelioAdapterType.WINDOWS_NATIVE_TUN, "RustGuard Tunnel"),
     ],
 )
 async def test_get_network_interface_tunnel_keys(adapter_type, name) -> None:
