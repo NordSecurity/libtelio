@@ -18,7 +18,6 @@ from tests.config import (
 from tests.helpers import (
     print_network_state,
     wait_for_interface_state,
-    wait_for_log_line,
 )
 from tests.nordvpnlite import (
     NordVpnLite,
@@ -35,7 +34,9 @@ from tests.utils.connection_util import new_connection_raw, new_connection_by_ta
 from tests.utils.dns import query_dns
 from tests.utils.logger import log
 from tests.utils.openwrt import (
-    start_logread_process,
+    clear_reload_probe,
+    stage_reload_probe,
+    wait_for_network_reload,
     wait_for_router_dns,
     wait_until_unreachable_after_reboot,
 )
@@ -45,7 +46,6 @@ from tests.utils.tcpdump import TcpDump, TcpDumpStdout
 from typing import Optional
 from urllib.parse import urlparse
 
-NETWORK_RESTART_LOG_LINE = "netifd: Network device 'eth1' link is up"
 OPENWRT_GW_WAN_IP = {
     ConnectionTag.VM_OPENWRT_GW_1: "10.0.0.2",
     ConnectionTag.VM_OPENWRT_GW_3: "10.0.0.4",
@@ -215,6 +215,9 @@ async def setup_openwrt_test_environment(
     # printing networking state before test execution
     await print_network_state(gateway_connection)
 
+    # Clear any reload probe left from a previous run that crashed or was killed.
+    await clear_reload_probe(gateway_connection)
+
     paths = Paths(exec_path=Path("nordvpnlite"))
     config = Config(
         CONFIG_PRESETS[country_config],
@@ -285,11 +288,8 @@ async def test_openwrt_vpn_connection(
             assert state_servers.split() == vpn_dns
             # Prove dnsmasq actually serves through the VPN DNS, not just UCI state
             await wait_for_router_dns(gateway_connection, core_api_host)
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
         assert (
             await uci_get(gateway_connection, "dhcp.@dnsmasq[0].server", state=True)
@@ -471,11 +471,8 @@ async def test_openwrt_ip_leaks(
                     if ip in line
                 ]
                 assert not errors, "Next IPs were leaked:\n" + "\n".join(errors)
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
 
 PROBE_TABLE = "natlab_source_guard_probe"
@@ -627,11 +624,8 @@ async def test_openwrt_wan_replies_do_not_enter_tunnel(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
 
 @pytest.mark.asyncio
@@ -684,11 +678,8 @@ async def test_openwrt_simulate_network_down(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
 
 @pytest.mark.asyncio
@@ -730,11 +721,8 @@ async def test_openwrt_vpn_reconnect(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
         log.debug("Check connection after disconnect from vpn")
         await check_gateway_and_client_ip(
@@ -747,11 +735,8 @@ async def test_openwrt_vpn_reconnect(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
 
 @pytest.mark.asyncio
@@ -793,11 +778,8 @@ async def test_openwrt_vpn_reconnect_different_country(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER["ipv4"], gw_tag
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
         log.debug("Check connection after disconnect from vpn")
         await check_gateway_and_client_ip(
@@ -820,11 +802,8 @@ async def test_openwrt_vpn_reconnect_different_country(
             await check_gateway_and_client_ip(
                 gateway_connection, client_connection, WG_SERVER_2["ipv4"], gw_tag
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
 
 @pytest.mark.asyncio
@@ -935,16 +914,15 @@ async def test_openwrt_router_restart(
                 gw_tag,
             )
         finally:
-            logread_proc = await start_logread_process(
-                gateway_connection_after_reboot, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-            log.info("Stop nordvpnlite with init script to disable auto reconnect")
-            await gateway_connection_after_reboot.create_process(
-                ["/etc/init.d/nordvpnlite", "stop"]
-            ).execute()
-            await nordvpnlite_after_reboot.clean_up()
-            await wait_for_log_line(logread_proc)
-            log.info("Network has been reloaded")
+            try:
+                await stage_reload_probe(gateway_connection_after_reboot)
+            finally:
+                log.info("Stop nordvpnlite with init script to disable auto reconnect")
+                await gateway_connection_after_reboot.create_process(
+                    ["/etc/init.d/nordvpnlite", "stop"]
+                ).execute()
+                await nordvpnlite_after_reboot.clean_up()
+            await wait_for_network_reload(gateway_connection_after_reboot)
 
 
 async def get_client_mtu(client_connection: Connection, interface: str = "eth0") -> int:
@@ -1041,11 +1019,8 @@ async def test_openwrt_dhcp_client_gets_vpn_mtu(
                 f" expected 1420, got {connected_mtu}"
             )
 
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
         # After disconnect, the option is no longer advertised -> client returns to 1500.
         await renew_dhcp_lease(client_connection)
@@ -1127,11 +1102,8 @@ async def test_openwrt_dhcp_client_restores_existing_mtu(
                 f" expected 1420, got {connected_mtu}"
             )
 
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
         # After disconnect, the gateway's original option 26 must be restored.
         await renew_dhcp_lease(client_connection)
@@ -1207,10 +1179,8 @@ async def test_openwrt_dhcp_client_mtu_derived_from_wan(
                 f"Advertised MTU must be derived from the {wan_mtu} WAN interface as"
                 f" {expected_client_mtu} (wan - 80), got {connected_mtu}"
             )
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
 
 async def uci_get(connection: Connection, option: str, state: bool = False) -> str:
@@ -1294,11 +1264,8 @@ async def test_openwrt_dnsmasq_changes_not_committed(
             )
             assert "option:mtu,1420" in state_dhcp_options.split()
 
-            logread_proc = await start_logread_process(
-                gateway_connection, exit_stack, NETWORK_RESTART_LOG_LINE
-            )
-        await wait_for_log_line(logread_proc)
-        log.info("Network has been reloaded")
+            await stage_reload_probe(gateway_connection)
+        await wait_for_network_reload(gateway_connection)
 
         assert await dhcp_config_checksum(gateway_connection) == dhcp_checksum
         assert (
