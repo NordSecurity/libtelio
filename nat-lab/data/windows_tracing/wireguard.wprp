@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plug and Play and NDIS events with call stacks, recorded together with the
+  built-in Registry profile by wpr.ps1. Open the resulting .etl in Windows
+  Performance Analyzer.
+-->
+<WindowsPerformanceRecorder Version="1.0" Author="nat-lab" Comments="WireGuard adapter lifecycle">
+  <Profiles>
+    <EventCollector Id="EventCollector_NatlabWireGuard" Name="nat-lab WireGuard">
+      <BufferSize Value="1024" />
+      <Buffers Value="64" />
+    </EventCollector>
+
+    <!-- Microsoft-Windows-Kernel-PnP -->
+    <EventProvider Id="KernelPnp" Name="9C205A39-1250-487D-ABD7-E831C6290539" Level="5" Stack="true" />
+    <!-- Microsoft-Windows-UserPnp -->
+    <EventProvider Id="UserPnp" Name="96F4A050-7E31-453C-88BE-9634F4E02139" Level="5" Stack="true" />
+    <!-- Microsoft-Windows-NDIS -->
+    <EventProvider Id="Ndis" Name="CDEAD503-17F5-4A3E-B7AE-DF8CC2902EB9" Level="5" />
+
+    <Profile Id="NatlabWireGuard.Verbose.Memory" Name="NatlabWireGuard" Description="nat-lab WireGuard adapter lifecycle" LoggingMode="Memory" DetailLevel="Verbose">
+      <Collectors>
+        <EventCollectorId Value="EventCollector_NatlabWireGuard">
+          <EventProviders>
+            <EventProviderId Value="KernelPnp" />
+            <EventProviderId Value="UserPnp" />
+            <EventProviderId Value="Ndis" />
+          </EventProviders>
+        </EventCollectorId>
+      </Collectors>
+    </Profile>
+
+    <Profile Id="NatlabWireGuard.Verbose.File" Name="NatlabWireGuard" Description="nat-lab WireGuard adapter lifecycle" LoggingMode="File" DetailLevel="Verbose" Base="NatlabWireGuard.Verbose.Memory" />
+  </Profiles>
+</WindowsPerformanceRecorder>
