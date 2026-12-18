@@ -4,6 +4,7 @@ from tests.helpers import setup_mesh_nodes, SetupParameters
 from tests.utils.bindings import default_features, TelioAdapterType
 from tests.utils.command_grepper import CommandGrepper
 from tests.utils.connection import ConnectionTag, Connection, TargetOS
+from tests.utils.logger import log
 from tests.utils.multicast import MulticastClient, MulticastServer
 from tests.utils.process import ProcessExecError
 from tests.utils.router import IPProto, get_ip_address_type
@@ -164,6 +165,18 @@ async def add_multicast_route(
                 "Failed to create ipv4 multicast route; route table: "
                 f"{grepper.get_stdout()}"
             )
+        # Route metric alone does not decide the outgoing interface, the
+        # interface metric is added to it, so log both.
+        interfaces = await connection.create_process(
+            ["netsh", "interface", "ipv4", "show", "interfaces"], quiet=True
+        ).execute()
+        log.info(
+            "[%s] ipv4 route table after adding multicast route:\n%s\n"
+            "ipv4 interfaces:\n%s",
+            connection.tag.name,
+            grepper.get_stdout(),
+            interfaces.get_stdout(),
+        )
 
 
 @pytest.mark.asyncio
