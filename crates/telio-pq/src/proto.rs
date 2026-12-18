@@ -5,6 +5,7 @@ use std::{
     time::SystemTime,
 };
 
+use base64::{prelude::BASE64_STANDARD, Engine};
 use blake2::Digest;
 use byteorder::{LittleEndian, ReadBytesExt};
 use hmac::{KeyInit, Mac};
@@ -632,6 +633,11 @@ fn push_get_method_udp_payload_without_auth_tag(
 ) {
     let method = 0u32; // get
     let timestamp = timestamp();
+
+    telio_log_debug!(
+        "PQ GET: version={pq_version}, method={method}, timestamp={timestamp}, wg_public={wg_public}, pq_public={}",
+        BASE64_STANDARD.encode(pq_public)
+    );
 
     // UDP packet payload
     pkgbuf.extend_from_slice(&pq_version.to_le_bytes());
