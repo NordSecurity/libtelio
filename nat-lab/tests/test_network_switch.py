@@ -2,6 +2,8 @@ import asyncio
 import pytest
 import re
 from contextlib import asynccontextmanager, AsyncExitStack
+from natlab import ping
+from natlab.asyncio_util import run_async_contexts
 from tests import config
 from tests.helpers import (
     setup_connections,
@@ -10,7 +12,6 @@ from tests.helpers import (
     SetupParameters,
 )
 from tests.utils import stun
-from tests.utils.asyncio_util import run_async_contexts
 from tests.utils.bindings import (
     default_features,
     features_with_endpoint_providers,
@@ -27,7 +28,6 @@ from tests.utils.network_switcher.network_switcher_windows import (
     NetworkSwitcherWindows,
     InterfaceState,
 )
-from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
 from typing import AsyncIterator
 from unittest.mock import Mock, AsyncMock, patch

@@ -1,16 +1,18 @@
 # Quickstart
 
-1. Start the minimal Nat-Lab infrastructure required for performance test
-From [nat-lab dir](libtelio/nat-lab):
+CI runs these from [.natlab-perf.yml](../../.natlab-perf.yml). To run them locally, follow the [nat-lab Quickstart](../README.md#quickstart) with two changes.
+
+1. Prepare with the perf manifest and start only its services
 
 ```bash
-uv run --isolated ./natlab.py start --services-to-start cone-client-01 vpn-01 photo-album stun-01 core-api derp-01 derp-02 derp-03
+NATLAB_MANIFEST=.natlab-perf.yml uv run --directory "$NATLAB_DIR" natlab service prepare --lab labs/base \
+    --consumer "$(cd ../.. && pwd)" --artifacts /tmp/natlab-artifacts \
+    --project natlab --state /tmp/natlab-state.json
+uv run --directory "$NATLAB_DIR" natlab --state /tmp/natlab-state.json start --build
 ```
 
-1. Run performance tests
-
-From [nat-lab dir](libtelio/nat-lab):
+1. Run the performance tests, from [nat-lab dir](..)
 
 ```bash
-uv run --isolated ./run_local.py --nobuild --perf-tests --notypecheck -v -k test_vpn_connection_performance
+NATLAB_STATE=/tmp/natlab-state.json uv run ./run_local.py --nobuild --perf-tests -v -k test_vpn_connection_performance
 ```

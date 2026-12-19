@@ -11,7 +11,7 @@ from typing import AsyncIterator, Optional
 
 def _get_multicast_script_path(connection: Connection) -> str:
     if connection.target_os == TargetOS.Linux:
-        return "/libtelio/nat-lab/bin/multicast.py"
+        return "/opt/bin/multicast.py"
     if connection.target_os == TargetOS.Windows:
         return LIBTELIO_BINARY_PATH_WINDOWS_VM + "multicast.py"
     return LIBTELIO_BINARY_PATH_VM_MAC + "multicast.py"

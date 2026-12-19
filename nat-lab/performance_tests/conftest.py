@@ -4,6 +4,7 @@ import os
 import pytest
 import shutil
 import subprocess
+from tests.config import get_lab_path
 from tests.conftest_helpers.pretest import (
     copy_vm_binaries_if_needed,
     WindowsLeftoverGuard,
@@ -107,9 +108,7 @@ async def kill_natlab_processes():
     ):
         return
 
-    cleanup_script_path = os.path.join(
-        os.path.dirname(__file__), "../bin/cleanup_natlab_processes"
-    )
+    cleanup_script_path = get_lab_path("bin/cleanup_natlab_processes")
     subprocess.run(["sudo", cleanup_script_path], check=True)
 
 

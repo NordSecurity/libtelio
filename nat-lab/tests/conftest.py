@@ -9,6 +9,7 @@ import signal
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from tests.conftest_helpers.log_collection import collect_logs, collect_kernel_logs
+from tests.conftest_helpers.markers import check_marked_guests
 from tests.conftest_helpers.pretest import (
     perform_pretest_cleanups,
     copy_vm_binaries_if_needed,
@@ -21,7 +22,6 @@ from tests.conftest_helpers.setup_checks import (
     check_all_containers_running,
     get_session_vm_marks,
 )
-from tests.conftest_helpers.sharding import select_for_this_shard
 from tests.helpers import SetupParameters
 from tests.log_collector import LOG_COLLECTORS, save_windows_registry_snapshot
 from tests.utils.bindings import TelioAdapterType
@@ -157,7 +157,7 @@ def pytest_make_parametrize_id(config, val):
 
 
 @pytest.hookimpl(trylast=True)
-def pytest_collection_modifyitems(config, items):
+def pytest_collection_modifyitems(items):
     libfirewall_missing = not os.path.exists(_LIBFIREWALL_SO)
     for item in items:
         # Apply 5 minutes timeout to windows tests (due to constant lag)
@@ -166,15 +166,7 @@ def pytest_collection_modifyitems(config, items):
         if libfirewall_missing and item.get_closest_marker("libfirewall"):
             item.add_marker(pytest.mark.skip(reason="libfirewall.so not available"))
 
-    # Keep only this shard's slice. trylast, so pytest's own -m deselection has
-    # already run and every shard is dividing up an identical set of items.
-    mine, others, summary = select_for_this_shard(items)
-    if summary is None:
-        return
-    log.info(summary)
-    items[:] = mine
-    if others:
-        config.hook.pytest_deselected(items=others)
+    check_marked_guests(items)
 
 
 @pytest.hookimpl(hookwrapper=True)

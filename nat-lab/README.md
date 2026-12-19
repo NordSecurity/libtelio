@@ -1,137 +1,82 @@
 # Nat-Lab
 
-Nat-Lab provides a reproducible, containerized environment for testing libtelio end-to-end across different networking scenarios (NATs, DERP, UPNP, etc.), plus a runner to build libtelio and execute the pytest-based suite locally.
+The libtelio end-to-end suite: pytest tests that drive libtelio across NATs, DERP relays, VPN servers and Windows, macOS, Android and OpenWrt guests.
 
-- Orchestration scripts: [natlab.py](natlab.py) (environment lifecycle), [run_local.py](run_local.py) (build and test runner)
-- Tests: [tests/](tests)
-- Topology: [docker-compose.yml](docker-compose.yml), doc: [network.md](network.md)
+The lab itself (topology, images, guest helpers) and the framework the tests build on live in **natlab**, Nord Security's internal lab service. natlab is not public, so outside contributors cannot run the suite locally; CI runs it.
+
+- Runner: [run_local.py](run_local.py) builds libtelio and runs the suite
+- Tests: [tests/](tests), performance tests: [performance_tests/](performance_tests)
+- What natlab runs: [.natlab.yml](../.natlab.yml) (the suite), [.natlab-perf.yml](../.natlab-perf.yml), [.natlab-coverage.yml](../.natlab-coverage.yml)
 - Coding standards and tools: [pyproject.toml](pyproject.toml), authoring guidance: [guidelines.md](guidelines.md)
 
-Note: CI is the canonical execution environment. Local runs are supported where possible and are helpful for day-to-day development.
+## How CI runs it
+
+CI triggers natlab with this checkout, the build artifacts and a manifest. natlab places the manifest's `binaries` into the checkout, boots one lab per shard with only the guests that shard's tests need, and runs `pytest` against it. The manifest's `env`, plus `NATLAB_CONSUMER_MOUNT` and `NATLAB_LAB_DIR` (the lab's directory on the host), reach the tests' environment.
 
 ## Contents
 
 - Quickstart
 - Requirements
-- Environment lifecycle (start/stop/restart/check)
 - Running tests locally
 - Selecting tests with markers
 - Formatting, linting, and type checking
 - Dependency management
-- Network topology diagram
 - Architecture
 - Troubleshooting
 - Repository layout tips
 
 ## Quickstart
 
+Needs a natlab checkout and access to the registry its prebuilt images live in.
+
 1. Install prerequisites
 
-- Docker (Compose v2). If Docker Server < 28.0, Nat-Lab auto-fallback to a compatible bridge mode (see Troubleshooting).
-- Python as per [.python-version](.python-version). Current pin: cpython-3.11 (3.10+ may work; 3.11 is recommended).
-- uv (<https://docs.astral.sh/uv/>)
-- just (<https://just.systems/>)
+- Docker (Compose v2)
+- Python as per [.python-version](.python-version) (cpython-3.11)
+- uv (<https://docs.astral.sh/uv/>) and just (<https://just.systems/>)
 
-1. Sync Python dependencies
-From [nat-lab dir](libtelio/nat-lab):
+1. Point at natlab and build libtelio
 
 ```bash
+export NATLAB_DIR=/abs/path/to/natlab
+export NATLAB_REGISTRY=<registry with natlab's prebuilt images>
 uv sync
+uv run ./run_local.py --notests
 ```
 
-1. Start the Nat-Lab infrastructure
-From [nat-lab dir](libtelio/nat-lab):
+1. Prepare and start the lab
+
+`--artifacts` must hold every `binaries` source in [.natlab.yml](../.natlab.yml) and must not be the checkout itself: natlab replaces the `dist` tree in the checkout with the one from `--artifacts`. Use absolute paths, because `--directory` runs natlab from `$NATLAB_DIR`.
 
 ```bash
-python3 natlab.py start
-# or via uv to isolate env:
-uv run python3 natlab.py start
+rm -rf /tmp/natlab-artifacts && mkdir -p /tmp/natlab-artifacts && cp -a ../dist /tmp/natlab-artifacts/
+uv run --directory "$NATLAB_DIR" natlab service prepare --lab labs/base \
+    --consumer "$(cd .. && pwd)" --artifacts /tmp/natlab-artifacts \
+    --project natlab --state /tmp/natlab-state.json
+uv run --directory "$NATLAB_DIR" natlab --state /tmp/natlab-state.json start --build
 ```
 
-This builds and brings up the Docker-compose environment and generates gRPC stubs for ENS. See [python.start()](natlab.py) and [python.generate_grpc()](natlab.py).
+Add `--skip windows --skip mac` (any service-name keyword) to `start` to leave out heavy guests.
 
-1. Build libtelio and run tests
-From [nat-lab dir](libtelio/nat-lab):
+1. Run the tests
 
 ```bash
-uv run python3 run_local.py
+export NATLAB_STATE=/tmp/natlab-state.json
+uv run ./run_local.py --nobuild
 ```
 
-This will:
+`NATLAB_STATE` makes the run attach to the lab and gives the tests natlab's environment, `NATLAB_LAB_DIR` included.
 
-- Optionally verify setup correctness (see [python.verify_setup_correctness()](run_local.py))
-- Build the required libtelio binaries (see [python.run_build_command()](run_local.py))
-- Run type checks (mypy)
-- Run pytest with default selection and timeouts (see [python.main()](run_local.py) and [python.get_pytest_arguments()](run_local.py))
+1. Stop the lab
+
+```bash
+uv run --directory "$NATLAB_DIR" natlab --state /tmp/natlab-state.json down
+```
 
 ## Requirements
 
-- OS: Linux host recommended for full container suite; macOS partially supported (see options below). Windows testing leverages a Windows VM.
-- Docker: Docker Engine with Compose v2. See Troubleshooting for version-specific behavior.
-- Resources: Builds can be memory heavy. At least 16 GB RAM recommended (see warning in [python.main()](run_local.py)).
-- Python: 3.10+ with [uv](https://docs.astral.sh/uv/) for dependency management.
-
-## Environment lifecycle
-
-The environment lifecycle is managed by [natlab.py](natlab.py).
-
-- Start
-
-```bash
-uv run python3 natlab.py start
-```
-
-- Stop
-
-```bash
-uv run python3 natlab.py stop
-```
-
-- Kill (SIGKILL containers) and Stop
-
-```bash
-uv run python3 natlab.py kill
-```
-
-- Restart (kill then start)
-
-```bash
-uv run python3 natlab.py restart
-```
-
-- Recreate running containers (recreate only currently running services)
-
-```bash
-uv run python3 natlab.py recreate
-```
-
-- Check that all containers are running
-
-```bash
-uv run python3 natlab.py check-containers
-```
-
-### Start modifiers (skip heavy services)
-
-- Lightweight bring-up — starts the 38 docker-only services and no QEMU/KVM guest at
-  all (skips Windows, macOS, NLX, fullcone, Android, OpenWrt and Playwright):
-
-```bash
-uv run python3 natlab.py start --lite-mode
-```
-
-- Skip specific groups:
-
-```bash
-uv run python3 natlab.py start --skip-windows --skip-mac --skip-nlx --skip-fullcone --skip-android --skip-openwrt
-```
-
-Skip keywords are matched as substrings against the compose service names, so
-`--skip-windows` also drops `windows-gw-*`. Note that `--skip-openwrt` implies
-skipping playwright: `playwright-runner-01` `depends_on` `openwrt-gw-01`, so
-leaving it in would make compose boot the OpenWrt VM regardless.
-
-If a service is missing, the script prints compose logs for that service and fails. See [python.check_containers()](natlab.py).
+- OS: Linux host with `/dev/kvm` for the VM guests; macOS hosts can run docker-only tests.
+- Resources: builds are memory heavy, 16 GB RAM or more (see the warning in [python.main()](run_local.py)).
 
 ## Running tests locally
 
@@ -268,15 +213,6 @@ uv sync
 
 See uv docs for advanced flows.
 
-## Network topology diagram
-
-See [network.md](network.md) for an up-to-date topology description, generated from [docker-compose.yml](docker-compose.yml).
-Regenerate the diagram after changes:
-
-```bash
-python3 utils/generate_network_diagram.py docker-compose.yml network.md
-```
-
 ## Architecture
 
 When a natlab test is run, the actual test is run on the machine/VM/container that is acting as the test host, but it needs to interact with instances of libtelio on other containers/VMs. Otherwise, we wouldn't be able to enable VPN, check events, etc which are essential to having tests we can trust. In the past, we would start `tcli` on the relevant container/VM and then interact with it over stdout/stdin. Since libtelio v5 we are generating our FFI bindings with UniFFI, and with that we decided that it would be good to use the generated bindings in natlab as well to dogfood not just the libtelio functionality, but also the bindings themselves. Since natlab is written in python the natural choice was to have UniFFI generate python bindings and use those in natlab, but that meant that we need to change how we interact with the remote libtelio instances. We chose Pyro5 for those interactions.
@@ -313,12 +249,10 @@ Libtelio emits boths logs and events during runtime that are potentially relevan
   - Use:
 
 ```bash
-uv run python3 natlab.py check-containers
-docker compose ps
-docker compose logs <service>
+uv run --directory "$NATLAB_DIR" natlab --state /tmp/natlab-state.json status
+uv run --directory "$NATLAB_DIR" natlab --state /tmp/natlab-state.json logs <service>
 ```
 
-- The starter already prints logs of missing services; see [python.check_containers()](natlab.py).
 - Build killed (SIGKILL) / out of memory
   - Need >= 16 GB RAM or set:
 
@@ -333,7 +267,6 @@ export NATLAB_REDUCE_PARALLEL_LINKERS=1
 ## Repository layout tips
 
 - Entrypoints
-  - [natlab.py](natlab.py): lifecycle for Docker environment (start/stop/restart/check), gRPC generation via [python.generate_grpc()](natlab.py)
   - [run_local.py](run_local.py): local build and test driver
 - Tests
   - [tests/](tests): pytest suite and utilities under [tests/utils/](tests/utils)
@@ -342,7 +275,7 @@ export NATLAB_REDUCE_PARALLEL_LINKERS=1
 
 ## CI notes
 
-Nat-Lab runs in CI by default, with its own provisioning. Local runs are for iteration and debugging; ensure parity with CI by keeping your checkout aligned and regenerating artifacts as needed.
+CI runs the suite on natlab from [.natlab.yml](../.natlab.yml); performance and coverage runs use [.natlab-perf.yml](../.natlab-perf.yml) and [.natlab-coverage.yml](../.natlab-coverage.yml).
 
 ## Logs and artifacts (enabling and locations)
 
@@ -423,7 +356,7 @@ ssh root@192.168.154.54   # password: jobs
 ssh root@10.0.100.51      # password: root
 ```
 
-- Fullcone gateway VMs: root / root at 10.0.254.9 and 10.0.254.6 (see services fullcone-gw-01/02 in [docker-compose.yml](docker-compose.yml))
+- Fullcone gateway VMs: root / root at 10.0.254.9 and 10.0.254.6 (services fullcone-gw-01/02)
 
 ```bash
 ssh root@10.0.254.9       # password: root
@@ -432,7 +365,7 @@ ssh root@10.0.254.6       # password: root
 
 - Notes:
   - On Linux hosts, Docker bridge subnets are reachable from the host (so you can SSH directly to 192.168.x.x and 10.0.x.x addresses).
-  - Credentials for dockur_* images are also reflected in service environment in [docker-compose.yml](docker-compose.yml).
+  - Credentials for dockur_* images are set in natlab's `labs/base/docker-compose.yml`.
 
 ## Additional runtime toggles and setup checks (from conftest.py)
 
@@ -454,7 +387,7 @@ export NATLAB_SKIP_SETUP_CHECKS=1
 ```
 
 - ENABLE_NATLAB_PROCESS_CLEANUP
-  - Enables privileged process cleanup before each test (disabled locally by default); invokes [bin/cleanup_natlab_processes](bin/cleanup_natlab_processes).
+  - Enables privileged process cleanup before each test (disabled locally by default); invokes natlab's `labs/base/bin/cleanup_natlab_processes`.
   - Toggle executed via [python.kill_natlab_processes()](tests/conftest.py:303).
 - NATLAB_COLLECT_MAC_DIAGNOSTIC_LOGS
   - Collects macOS diagnostic reports locally (outside CI); see [python.collect_mac_diagnostic_reports()](tests/conftest.py:519).
@@ -462,96 +395,18 @@ export NATLAB_SKIP_SETUP_CHECKS=1
   - Lower parallel linkers during builds to reduce memory pressure; mentioned in Troubleshooting.
 - TELIO_BIN_PROFILE
   - Controls which libtelio binaries paths are used by tests (release|debug). Automatically set by [python.get_pytest_arguments()](run_local.py:180) based on --telio-debug; may be overridden manually if needed.
-- GITLAB_CI
-  - CI toggle that modifies behavior in a few places (for example using quiet pulls, and disabling the client host-port binding in [docker-compose.yml](docker-compose.yml)). See [python.start()](natlab.py).
-
-## Rebuild and apply changes efficiently
-
-### Base image and scripts
-
-- natlab start builds the “base” image profile with BuildKit using the layer cache, so repeated starts with no changes are fast:
-
-```bash
-uv run python3 natlab.py start
-```
-
-- natlab start first tries to pull a prebuilt base image from `$LIBTELIO_ENV_SEC_CONTAINER_REGISTRY/nord-projects/nordvpn/infra/llt/automation/docker/libtelio/natlab_base:<hash>` and tags it as `nat-lab:base`. The hash covers [Dockerfile](Dockerfile), [Dockerfile.dockerignore](Dockerfile.dockerignore), every file the ignore file lets into the build context (including the generated `bin/grpc_protobuf`), `LIBTELIO_ENV_NAT_LAB_DEPS_TAG` and `BASE_IMAGE_CACHE_VERSION` in [natlab.py](natlab.py). If the pull fails, the image is built locally as before. CI publishes the image from libtelio `main` with `natlab.py publish-base`.
-
-- When the Dockerfile needs a new file from the build context, add it to [Dockerfile.dockerignore](Dockerfile.dockerignore). Only `*`, `!<path>` and `**/__pycache__` lines are supported. Bump `BASE_IMAGE_CACHE_VERSION` to republish the image without changing its inputs, for example to pick up newer Python packages.
-
-- Force a clean (no-cache) local rebuild of the base image, skipping the pull, with `--rebuild` (or `NATLAB_BUILD_NO_CACHE=1`):
-
-```bash
-uv run python3 natlab.py start --rebuild
-```
-
-In CI (`GITLAB_CI`) the build always runs with `--no-cache` for fully reproducible images; the layer cache is a local-dev convenience only.
-
-Implementation: [python.start()](natlab.py) issues docker compose build for the base profile.
-
-### Recreate vs restart
-
-- Recreate currently running services (retains stopped ones):
-
-```bash
-uv run python3 natlab.py recreate
-```
-
-Implementation: [python.recreate()](natlab.py:222)
-
-- Recreate all services:
-
-```bash
-uv run python3 natlab.py recreate-all
-```
-
-Implementation: [python.recreate_all()](natlab.py:234)
-
-- Simple restart of running containers (no rebuild):
-
-```bash
-uv run python3 natlab.py restart
-```
-
-Implementation: [python.restart()](natlab.py:217)
-
-### Regenerate gRPC stubs
-
-- Performed automatically by start, but can be run directly:
-
-```bash
-uv run python3 -m grpc_tools.protoc -I../crates/telio-proto/protos --python_out=./bin/grpc_protobuf/ --grpc_python_out=./bin/grpc_protobuf ../crates/telio-proto/protos/ens.proto
-```
-
-Helper: [python.generate_grpc()](natlab.py:203)
-
-### Full cleanup tips (use carefully)
-
-- Bring down environment:
-
-```bash
-uv run python3 natlab.py stop
-```
-
-- Remove leftover networks/containers if you experimented outside natlab (advanced):
-
-```bash
-docker network ls
-docker network rm <network>     # only if you know it’s safe
-docker container prune          # will remove stopped containers
-```
 
 ## Known limitations and caveats
 
 - macOS hosts
-  - Docker Desktop lacks KVM; VM-backed services cannot run. Use lite-mode or skip flags as noted earlier.
+  - Docker Desktop lacks KVM; VM-backed services cannot run. Use `--skip` on `natlab start` as noted earlier.
   - Local host packet capture (tcpdump) may require sudo; nat-lab will add sudo automatically when needed in [python.make_local_tcpdump()](tests/utils/tcpdump.py:205).
 - IPv6
-  - The “internet” network has IPv6 enabled in [docker-compose.yml](docker-compose.yml:934). Ensure Docker daemon has IPv6 enabled if running IPv6 tests; otherwise disable IPv6-related markers.
+  - natlab's “internet” network has IPv6 enabled. Ensure Docker daemon has IPv6 enabled if running IPv6 tests; otherwise disable IPv6-related markers.
 - Security and networking impact
-  - natlab uses Docker bridge networks with custom NAT/masquerade behavior that may affect firewalling/routing on your workstation. See comments in [docker-compose.yml](docker-compose.yml).
+  - natlab uses Docker bridge networks with custom NAT/masquerade behavior that may affect firewalling/routing on your workstation.
 - Windows as host
-  - Full env (with nested virtualization) is not supported on native Windows hosts. Use a Linux host for full coverage or run the lite-mode.
+  - Full env (with nested virtualization) is not supported on native Windows hosts. Use a Linux host.
 
 ## Editor/IDE setup (to avoid import warnings)
 
@@ -573,8 +428,6 @@ uv run pytest -k test_direct_connection
 uv run mypy .
 uv run pylint .
 ```
-
-- Some generated or vendored modules (e.g., [bin/grpc_protobuf/](bin/grpc_protobuf), 3rd-party utilities) may confuse static analyzers until you run “uv sync” and “uv run python3 natlab.py start” at least once (to generate stubs).
 
 ## Python version pin
 

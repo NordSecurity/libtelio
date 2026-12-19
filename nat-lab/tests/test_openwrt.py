@@ -4,6 +4,7 @@ import copy
 import pytest
 import re
 from contextlib import AsyncExitStack
+from natlab import ping
 from pathlib import Path
 from tests.config import (
     DNS_SERVER_1_IP,
@@ -40,7 +41,6 @@ from tests.utils.openwrt import (
     wait_for_router_dns,
     wait_until_unreachable_after_reboot,
 )
-from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
 from tests.utils.tcpdump import TcpDump, TcpDumpStdout
 from typing import Optional

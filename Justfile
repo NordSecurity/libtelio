@@ -96,9 +96,6 @@ format_markdown fix="false":
         docker run -v $PWD:/workdir davidanson/markdownlint-cli2:v0.18.1 
     fi
 
-diagram:
-    uv run --isolated --with pyyaml==6.0.2 nat-lab/utils/generate_network_diagram.py nat-lab/docker-compose.yml nat-lab/network.md
-
 changelog_test:
     uv run --isolated ci/generate_changelog.py --test
 

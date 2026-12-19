@@ -4,6 +4,13 @@ from tests.utils.bindings import Server, RelayState
 from tests.utils.connection import ConnectionTag
 from typing import Dict, Union
 
+_COMPOSE_PROJECT = os.environ.get("COMPOSE_PROJECT_NAME", "nat-lab")
+
+
+def compose_container(service: str) -> str:
+    return f"{_COMPOSE_PROJECT}-{service}-1"
+
+
 if platform.machine() != "x86_64":
     import tests.pure_wg as Key
 else:
@@ -14,7 +21,11 @@ PROJECT_ROOT = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 
 # Get file path relative to project root
 def get_root_path(path: str) -> str:
-    return os.path.normpath(PROJECT_ROOT + path)
+    return os.path.normpath(os.path.join(PROJECT_ROOT, path))
+
+
+def get_lab_path(path: str) -> str:
+    return os.path.join(os.environ["NATLAB_LAB_DIR"], path)
 
 
 LAN_ADDR_MAP: Dict[ConnectionTag, Dict[str, str]] = {
@@ -206,7 +217,7 @@ LAN_ADDR_MAP_V6: Dict[ConnectionTag, str] = {
     ),
 }
 
-# Same as defined in `libtelio/nat-lab/docker-compose.yml`, 10.0.0.0/16
+# Same as defined in natlab's `labs/base/docker-compose.yml`, 10.0.0.0/16
 DOCKER_NETWORK_IP = "10.0.0.0"
 DOCKER_NETWORK_MASK = "255.255.0.0"
 STUN_SERVER = "10.0.1.1"
@@ -306,7 +317,7 @@ WG_SERVER: Dict[str, Union[str, int]] = {
         (key, str(val))
         for key, val in zip(("private_key", "public_key"), Key.key_pair())
     ),
-    "container": "nat-lab-vpn-01-1",
+    "container": f"{_COMPOSE_PROJECT}-vpn-01-1",
 }
 
 # vpn-02
@@ -317,7 +328,7 @@ WG_SERVER_2: Dict[str, Union[str, int]] = {
         (key, str(val))
         for key, val in zip(("private_key", "public_key"), Key.key_pair())
     ),
-    "container": "nat-lab-vpn-02-1",
+    "container": f"{_COMPOSE_PROJECT}-vpn-02-1",
 }
 
 # nlx-01
@@ -325,7 +336,7 @@ WG_SERVER_2: Dict[str, Union[str, int]] = {
 NLX_SERVER: Dict[str, Union[str, int]] = {
     "ipv4": "10.0.100.51",
     "port": 1023,  # Select some port in non-ephemeral port range to avoid clashes
-    "container": "nat-lab-nlx-01-1",
+    "container": f"{_COMPOSE_PROJECT}-nlx-01-1",
     "type": "nordlynx",
     "public_key": (
         "csmoelQgK1QvyE5+XmZnXaPNt/zCgk84BG6BwfcmOFE="

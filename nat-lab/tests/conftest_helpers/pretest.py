@@ -16,6 +16,7 @@ from tests.config import (
     CORE_API_CREDENTIALS,
     IPERF_BINARY_WINDOWS,
     STUN_BINARY_PATH_WINDOWS,
+    get_lab_path,
 )
 from tests.conftest_helpers.setup_checks import OPENWRT_VM_TAGS
 from tests.utils.connection import ConnectionTag, clear_ephemeral_setups_set
@@ -61,9 +62,7 @@ async def kill_natlab_processes():
     ):
         return
 
-    cleanup_script_path = os.path.join(
-        os.path.dirname(__file__), "../../bin/cleanup_natlab_processes"
-    )
+    cleanup_script_path = get_lab_path("bin/cleanup_natlab_processes")
     subprocess.run(["sudo", cleanup_script_path], check=True)
 
 

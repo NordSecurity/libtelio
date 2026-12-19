@@ -1,0 +1,56 @@
+version: 1
+lab: base
+tests: nat-lab/tests
+deps: nat-lab
+mount: /libtelio
+# the nightly plan without the openwrt and android guests coverage skips
+shard_plan:
+  - {name: lite, count: 4, startup_seconds: 60, skip: [openwrt, windows, mac, nlx, fullcone, android]}
+  - {name: windows, count: 2, startup_seconds: 110, skip: [openwrt, mac, fullcone, android]}
+  - {name: mac, count: 1, startup_seconds: 90, skip: [openwrt, windows, fullcone, android]}
+  - {name: vm-linux, count: 1, startup_seconds: 100, skip: [openwrt, windows, mac, android]}
+durations: nat-lab/compiled_test_durations.json
+pytest_args:
+  - "-m"
+  - "not long and not perf_profiling and not android and not openwrt"
+  - "--timeout=180"
+  - "-o"
+  - "timeout_func_only=true"
+  - "-vv"
+  - "--durations=0"
+env:
+  TELIO_BIN_PROFILE: release
+  # log_collector gates every collection path on this being set
+  NATLAB_SAVE_LOGS: "1"
+  NATLAB_COVERAGE: "1"
+# the checkout is no artifact path, so the hook ships logs, coredumps and coverage
+after: ci/natlab_after.sh
+# the cert the prebuilt guest packages trust
+lab_files:
+  - from: nat-lab/data/core_api/test.pem
+    to: data/core_api/test.pem
+    mode: "0600"
+binaries:
+  # only sharded CI runs read it, so a local prepare does not need one
+  - from: compiled_test_durations.json
+    to: nat-lab/compiled_test_durations.json
+    mode: "0644"
+    optional: true
+  - from: dist/bindings/python/telio.py
+    to: nat-lab/tests/uniffi/telio_bindings.py
+    mode: "0644"
+  - from: dist/linux/release/x86_64/libtelio.so
+    to: nat-lab/tests/uniffi/libtelio.so
+    mode: "0644"
+  - from: dist/linux/release/x86_64/libtelio.so.debug
+    to: nat-lab/tests/uniffi/libtelio.so.debug
+    mode: "0644"
+  - from: dist/linux/release/x86_64/libfirewall.so
+    to: nat-lab/tests/uniffi/libfirewall.so
+    mode: "0644"
+  - from: dist/darwin/macos/release/libfirewall.dylib
+    to: nat-lab/tests/uniffi/libfirewall.dylib
+    mode: "0644"
+trees:
+  - from: dist
+    to: dist

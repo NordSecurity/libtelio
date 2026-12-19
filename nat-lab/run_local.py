@@ -199,7 +199,11 @@ def main() -> int:
             raise
 
     if not args.notypecheck:
-        run_command(["uv", "run", "mypy", "."])
+        natlab_dir = os.environ.get("NATLAB_DIR")
+        if natlab_dir:
+            # the real types, so a second class of the same shape fails mypy
+            os.environ["MYPYPATH"] = os.path.join(natlab_dir, "src")
+        run_command((_natlab_prefix() or ["uv", "run"]) + ["mypy", "."])
 
     if not args.notests:
         _run_tests(args)
@@ -207,8 +211,22 @@ def main() -> int:
     return 0
 
 
+def _natlab_prefix() -> list:
+    """`uv run --with-editable $NATLAB_DIR`, or nothing when NATLAB_DIR is unset."""
+    natlab_dir = os.environ.get("NATLAB_DIR")
+    if not natlab_dir:
+        return []
+    if not os.path.isdir(natlab_dir):
+        print(f"NATLAB_DIR={natlab_dir} is not a directory", file=sys.stderr)
+        sys.exit(1)
+    return ["uv", "run", "--with-editable", natlab_dir]
+
+
 def _run_tests(args) -> None:
-    pytest_cmd = [
+    prefix = _natlab_prefix()
+    if not prefix:
+        sys.exit("NATLAB_DIR must point at a natlab checkout: the suite imports natlab")
+    pytest_cmd = prefix + [
         "pytest",
         "-vv",
         "--durations=0",
@@ -223,6 +241,11 @@ def _run_tests(args) -> None:
         "-o",
         "timeout_func_only=true",
     ]
+
+    # the lab's state carries the test environment natlab hands the suite
+    state = os.environ.get("NATLAB_STATE")
+    if state:
+        pytest_cmd += ["--lab-state", state, "--lab-attach"]
 
     original_durations_data = {}
     input_path = None

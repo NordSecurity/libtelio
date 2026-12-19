@@ -12,8 +12,6 @@ tcli.log
 *.prepared*
 *.dylib
 *.so
-/nat-lab/data/tcli*
-/nat-lab/docker-compose.override.yml
 /3rd-party/ci-helper-scripts/
 /3rd-party/libmoose
 /3rd-party/nordderper
@@ -25,7 +23,6 @@ tcli.log
 /nat-lab/tests/uniffi/libfirewall.so
 /nat-lab/tests/uniffi/libsqlite3.so
 /nat-lab/tests/uniffi/sqlite3.dll
-/nat-lab/data/nordvpnlite/data.json
 /nat-lab/logs
 /nat-lab/coredumps
 /src/telio.py
@@ -48,4 +45,8 @@ events-moose.log
 report.json
 /contrib/http_root/cgi-bin/builder
 *_pb2*.py
-/nat-lab/bin/*.ipk
+
+# placed by natlab from the build artifacts
+/nat-lab/tests/uniffi/libtelio.so
+/nat-lab/tests/uniffi/libtelio.so.debug
+/nat-lab/compiled_test_durations.json

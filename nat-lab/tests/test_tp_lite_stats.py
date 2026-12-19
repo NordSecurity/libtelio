@@ -1,9 +1,9 @@
 import asyncio
 import pytest
+from natlab import asyncio_util
 from tests import config
 from tests.helpers import SetupParameters, Environment, Connection
 from tests.helpers_vpn import connect_vpn
-from tests.utils import asyncio_util
 from tests.utils.bindings import (
     default_features,
     TelioAdapterType,
@@ -36,7 +36,7 @@ STANDARD_DNS_IP = config.LAN_ADDR_MAP[ConnectionTag.DOCKER_DNS_SERVER_1]["primar
 # Address the standrd dns-server returns for blocked-malware.com
 WHITELIST_RESOLVED_IP = "123.123.123.123"
 # TTL the standard dns-server attaches to its blocked-malware.com answer.
-# Must match the explicit ttl configured in nat-lab/bin/dns-server.
+# Must match the explicit ttl configured in natlab's labs/base/bin/dns-server.
 WHITELIST_RESOLVED_TTL = 3600
 
 CALLBACK_INTERVAL_S = 1  # Use short interval for all tests
@@ -882,7 +882,7 @@ class TestDnsWhitelisting:
 
         NOTE: there is deliberately no "confirm it is blocked first" query before
         step 2. The nat-lab TP-Lite server answers NXDOMAIN with an SOA carrying
-        ttl=300 and minimum=300 (nat-lab/bin/tp-lite-dns-server), so hickory
+        ttl=300 and minimum=300 (natlab's labs/base/bin/tp-lite-dns-server), so hickory
         derives a negative_ttl of min(ttl, minimum) = 300 and caches the NXDOMAIN
         for five minutes. Such a query would poison the cache and make step 2 fail,
         because the whitelisted lookup would be served from that negative entry
