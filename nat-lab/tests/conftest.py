@@ -30,6 +30,7 @@ from tests.utils.connection_util import new_connection_raw
 from tests.utils.logger import log
 from tests.utils.router import IPStack
 from tests.utils.testing import get_current_test_log_path
+from tests.utils.vm.vm_health import VmDeadError, vm_dead_reason
 
 pytest_plugins = ["tests.helpers_fixtures"]
 
@@ -177,11 +178,37 @@ def pytest_collection_modifyitems(config, items):
         config.hook.pytest_deselected(items=others)
 
 
+def _vm_death(error: BaseException | None) -> VmDeadError | None:
+    """The VmDeadError among `error`, its causes and contexts, and grouped exceptions."""
+    pending, seen = [error], set()
+    while pending:
+        e = pending.pop()
+        if e is None or id(e) in seen:
+            continue
+        seen.add(id(e))
+        if isinstance(e, VmDeadError):
+            return e
+        pending += [e.__cause__, e.__context__]
+        # Exception groups (3.11+; requires-python is 3.10, so not by type)
+        pending += [
+            g for g in getattr(e, "exceptions", ()) if isinstance(g, BaseException)
+        ]
+    return None
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):  # pylint: disable=unused-argument
     outcome = yield
     rep = outcome.get_result()
     setattr(item, f"rep_{rep.when}", rep)
+
+    # A dead VM fails every later test using it, each after its own timeouts: stop after this
+    # one instead (like -x), so the session's teardown and log collection still run
+    vm_death = _vm_death(call.excinfo.value) if call.excinfo is not None else None
+    if vm_death is not None:
+        log.error("Stopping the session: %s", vm_death)
+        item.session.shouldstop = f"VM died: {vm_death}"
+        return
 
     if (
         rep.failed
@@ -262,6 +289,11 @@ def _test_uses_upnp(item) -> bool:
 
 
 def pytest_runtest_setup(item):
+    # Catch a guest that died in an earlier test before this one spends its timeouts on it
+    if item.get_closest_marker("windows"):
+        reason = asyncio.run(vm_dead_reason(ConnectionTag.VM_WINDOWS_1))
+        if reason is not None:
+            pytest.exit(f"VM died before {item.nodeid}: {reason}", returncode=3)
     asyncio.run(perform_pretest_cleanups(reset_upnp=_test_uses_upnp(item)))
 
 

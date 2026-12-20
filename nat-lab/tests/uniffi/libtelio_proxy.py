@@ -19,6 +19,12 @@ from tests.utils.logger import log  # type: ignore # pylint: disable=wrong-impor
 # This call will allow the proxy-side of the Pyro5 connection to handle types defined in libtelio.udl
 init_serialization(libtelio)
 
+# Pyro calls run in worker threads (move_to_async_thread), which cancelling the awaiting task
+# does not stop. Without a timeout, a call to a guest that died mid-call blocks its thread in
+# recv() until TCP gives up (hours), and the interpreter waits for that thread at exit. Above
+# the longest legitimate call (adapter creation retries, stop with log flush).
+Pyro5.config.COMMTIMEOUT = 300
+
 
 class ProxyConnectionError(Exception):
     def __init__(self, inner):
