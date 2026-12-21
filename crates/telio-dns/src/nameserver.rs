@@ -243,7 +243,6 @@ impl LocalNameServer {
 
                     tokio::spawn(async move {
                         let mut sending_buffer = vec![0u8; MAX_PACKET];
-                        let mut task_receiving_buffer = vec![0u8; MAX_PACKET];
 
                         let res = peer.lock().await.decapsulate(
                             None,
@@ -280,14 +279,8 @@ impl LocalNameServer {
                                     }
                                 };
 
-                                let length = match LocalNameServer::process_packet(
-                                    nameserver,
-                                    packet,
-                                    &mut task_receiving_buffer,
-                                )
-                                .await
-                                {
-                                    Ok(length) => length,
+                                let request = match LocalNameServer::parse_dns_request(packet) {
+                                    Ok(request) => request,
                                     Err(e) => {
                                         telio_log_debug!(
                                             "[DNS] {}. Offending request packet: [{:?}]",
@@ -298,27 +291,14 @@ impl LocalNameServer {
                                     }
                                 };
 
-                                let tunn_res = peer.lock().await.encapsulate(
-                                    task_receiving_buffer.get(..length).unwrap_or(&[]),
-                                    &mut sending_buffer,
-                                );
-                                match tunn_res {
-                                    TunnResult::WriteToNetwork(dns) => {
-                                        if let Err(e) = socket.send_to(dns, sender_addr).await {
-                                            telio_log_warn!(
-                                                "[DNS] Failed to send DNS query response: {:?}",
-                                                e
-                                            )
-                                        };
-                                    }
-                                    TunnResult::Err(e) => {
-                                        telio_log_warn!(
-                                            "[DNS] Failed to encapsulate DNS query response: {:?}",
-                                            e
-                                        )
-                                    }
-                                    _ => {}
-                                }
+                                LocalNameServer::respond_dns_request(
+                                    nameserver,
+                                    request,
+                                    &peer,
+                                    &socket,
+                                    sender_addr,
+                                )
+                                .await;
                             }
                             _ => {}
                         }
@@ -448,24 +428,56 @@ impl LocalNameServer {
         Ok(dns_response)
     }
 
-    async fn process_packet(
+    fn parse_dns_request(request_packet: &[u8]) -> Result<RequestInfo, PacketError> {
+        let first_byte = request_packet.first().ok_or(PacketError::EmptyPacket)?;
+        match first_byte >> 4 {
+            4 => LocalNameServer::process_ip_packet::<Ipv4Packet>(request_packet),
+            6 => LocalNameServer::process_ip_packet::<Ipv6Packet>(request_packet),
+            version => Err(PacketError::InvalidIpVersion(version)),
+        }
+    }
+
+    async fn respond_dns_request(
         nameserver: Arc<RwLock<LocalNameServer>>,
-        request_packet: &[u8],
-        response_packet: &mut [u8],
-    ) -> Result<usize, PacketError> {
-        let mut request_info = request_packet
-            .first()
-            .ok_or(PacketError::EmptyPacket)
-            .and_then(|first_byte| match first_byte >> 4 {
-                4 => LocalNameServer::process_ip_packet::<Ipv4Packet>(request_packet),
-                6 => LocalNameServer::process_ip_packet::<Ipv6Packet>(request_packet),
-                _ => Err(PacketError::InvalidIpVersion(first_byte >> 4)),
-            })?;
-
+        mut request: RequestInfo,
+        peer: &Mutex<Tunn>,
+        socket: &UdpSocket,
+        sender_addr: SocketAddr,
+    ) {
         let dns_response =
-            LocalNameServer::resolve_dns_request(nameserver, &mut request_info).await?;
+            match LocalNameServer::resolve_dns_request(nameserver, &mut request).await {
+                Ok(dns_response) => dns_response,
+                Err(e) => {
+                    telio_log_debug!("[DNS] Failed resolving request: {}", e);
+                    return;
+                }
+            };
 
-        request_info.build_response_packet(&dns_response, response_packet)
+        let mut response_buffer = vec![0u8; MAX_PACKET];
+        let length = match request.build_response_packet(&dns_response, &mut response_buffer) {
+            Ok(length) => length,
+            Err(e) => {
+                telio_log_debug!("[DNS] Failed building response: {}", e);
+                return;
+            }
+        };
+
+        let mut sending_buffer = vec![0u8; MAX_PACKET];
+        let tunn_res = peer.lock().await.encapsulate(
+            response_buffer.get(..length).unwrap_or(&[]),
+            &mut sending_buffer,
+        );
+        match tunn_res {
+            TunnResult::WriteToNetwork(dns) => {
+                if let Err(e) = socket.send_to(dns, sender_addr).await {
+                    telio_log_warn!("[DNS] Failed to send DNS query response: {:?}", e)
+                };
+            }
+            TunnResult::Err(e) => {
+                telio_log_warn!("[DNS] Failed to encapsulate DNS query response: {:?}", e)
+            }
+            _ => {}
+        }
     }
 
     fn process_ip_packet<'a, P: IpPacket<'a>>(
@@ -549,17 +561,10 @@ impl LocalNameServer {
     }
 }
 
-/// Fuzzing entry point: exercises the synchronous decode spine of [`LocalNameServer::process_packet`]
+/// Fuzzing entry point: exercises [`LocalNameServer::parse_dns_request`]
 #[cfg(feature = "fuzzing")]
 pub fn fuzz_decode_packet(request_packet: &[u8]) {
-    let Some(first_byte) = request_packet.first() else {
-        return;
-    };
-    let _ = match first_byte >> 4 {
-        4 => LocalNameServer::process_ip_packet::<Ipv4Packet>(request_packet),
-        6 => LocalNameServer::process_ip_packet::<Ipv6Packet>(request_packet),
-        _ => return,
-    };
+    let _ = LocalNameServer::parse_dns_request(request_packet);
 }
 
 enum IpRequestInfo {
@@ -1199,21 +1204,17 @@ mod tests {
     }
 
     // Tests PacketError::EmptyPacket
-    #[tokio::test]
-    async fn packet_error_empty_packet() {
-        let ns = test_nameserver().await;
-        let mut response = vec![0u8; MAX_PACKET];
-        let result = LocalNameServer::process_packet(ns, &[], &mut response).await;
+    #[test]
+    fn packet_error_empty_packet() {
+        let result = LocalNameServer::parse_dns_request(&[]);
         assert!(matches!(result, Err(PacketError::EmptyPacket)));
     }
 
     // Tests PacketError::InvalidIpVersion
-    #[tokio::test]
-    async fn packet_error_invalid_ip_version() {
-        let ns = test_nameserver().await;
-        let mut response = vec![0u8; MAX_PACKET];
+    #[test]
+    fn packet_error_invalid_ip_version() {
         // Version 3: first byte 0x30, 0x30 >> 4 == 3
-        let result = LocalNameServer::process_packet(ns, &[0x30], &mut response).await;
+        let result = LocalNameServer::parse_dns_request(&[0x30]);
         assert!(matches!(result, Err(PacketError::InvalidIpVersion(3))));
     }
 
@@ -1308,8 +1309,8 @@ mod tests {
         let udp_seg = build_udp_segment(12345, DNS_PORT, dns_payload);
         let packet = build_ipv4_packet(IpNextHeaderProtocols::Udp, &udp_seg);
         let ns = test_nameserver().await;
-        let mut response = vec![0u8; MAX_PACKET];
-        let result = LocalNameServer::process_packet(ns, &packet, &mut response).await;
+        let mut request = LocalNameServer::parse_dns_request(&packet).unwrap();
+        let result = LocalNameServer::resolve_dns_request(ns, &mut request).await;
         assert!(matches!(
             result,
             Err(PacketError::DecodeMessageRequestFailed)
