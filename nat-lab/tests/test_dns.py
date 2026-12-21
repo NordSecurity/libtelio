@@ -1300,7 +1300,6 @@ async def test_dns_no_reply_when_all_upstreams_silent(use_raw_forwarder: bool) -
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(reason="LLT-7993 should fix it")
 @pytest.mark.parametrize(
     "use_raw_forwarder, recovery_secs",
     [

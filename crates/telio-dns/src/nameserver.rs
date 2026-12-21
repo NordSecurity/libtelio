@@ -35,7 +35,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Duration;
 use tokio::{net::UdpSocket, sync::Mutex};
 
-use telio_utils::{format_hex, telio_log_debug, telio_log_error, telio_log_trace, telio_log_warn};
+use telio_utils::{telio_log_debug, telio_log_error, telio_log_trace, telio_log_warn};
 
 use thiserror::Error;
 
@@ -205,6 +205,7 @@ impl LocalNameServer {
         socket: Arc<UdpSocket>,
     ) {
         let mut receiving_buffer = vec![0u8; MAX_PACKET];
+        let mut tunn_buffer = vec![0u8; MAX_PACKET];
         let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_QUERIES));
 
         // Remember where to send timer packets when idle.
@@ -235,62 +236,58 @@ impl LocalNameServer {
                     idle_timer.reset();
                     update_wg_timers(&peer, &socket, sender_addr).await;
 
-                    let peer = peer.clone();
-                    let socket = socket.clone();
-                    let nameserver = nameserver.clone();
-                    let semaphore = semaphore.clone();
-                    let in_bytes = Vec::from(receiving_buffer.get(..bytes_read).unwrap_or_default());
+                    let res = peer.lock().await.decapsulate(
+                        None,
+                        receiving_buffer.get(..bytes_read).unwrap_or_default(),
+                        &mut tunn_buffer,
+                    );
+                    match res {
+                        // Handshake packets
+                        TunnResult::WriteToNetwork(packet) => {
+                            if let Err(e) = socket.send_to(packet, sender_addr).await {
+                                telio_log_warn!("[DNS] Failed to send handshake packet: {:?}", e);
+                                continue;
+                            };
 
-                    tokio::spawn(async move {
-                        let mut sending_buffer = vec![0u8; MAX_PACKET];
-
-                        let res = peer.lock().await.decapsulate(
-                            None,
-                            &in_bytes,
-                            &mut sending_buffer,
-                        );
-                        match res {
-                            // Handshake packets
-                            TunnResult::WriteToNetwork(packet) => {
-                                if let Err(e) = socket.send_to(packet, sender_addr).await {
+                            while let TunnResult::WriteToNetwork(empty) =
+                                peer.lock().await.decapsulate(None, &[], &mut tunn_buffer)
+                            {
+                                if let Err(e) = socket.send_to(empty, sender_addr).await {
                                     telio_log_warn!("[DNS] Failed to send handshake packet: {:?}", e);
-                                    return;
+                                    break;
                                 };
-                                let mut temporary_buffer = vec![0u8; MAX_PACKET];
-
-                                while let TunnResult::WriteToNetwork(empty) =
-                                peer.lock()
-                                    .await
-                                    .decapsulate(None, &[], &mut temporary_buffer)
-                                {
-                                    if let Err(e) = socket.send_to(empty, sender_addr).await {
-                                        telio_log_warn!("[DNS] Failed to send handshake packet: {:?}", e);
-                                        return;
-                                    };
-                                }
                             }
-                            // DNS packets
-                            TunnResult::WriteToTunnel(packet, _) => {
-                                let _lease = match semaphore.acquire().await {
-                                    Ok(lease) => lease,
-                                    Err(_) => {
-                                        telio_log_debug!("[DNS] Error semaphore.acquire()");
-                                        return;
-                                    }
-                                };
+                        }
+                        // DNS packets
+                        TunnResult::WriteToTunnel(packet, _) => {
+                            let request = match LocalNameServer::parse_dns_request(packet) {
+                                Ok(request) => request,
+                                Err(e) => {
+                                    telio_log_debug!("[DNS] {}", e);
+                                    continue;
+                                }
+                            };
 
-                                let request = match LocalNameServer::parse_dns_request(packet) {
-                                    Ok(request) => request,
-                                    Err(e) => {
-                                        telio_log_debug!(
-                                            "[DNS] {}. Offending request packet: [{:?}]",
-                                            e,
-                                            format_hex(packet)
-                                        );
-                                        return;
-                                    }
-                                };
+                            if !request.is_forward() {
+                                LocalNameServer::respond_dns_request(
+                                    nameserver.clone(),
+                                    request,
+                                    &peer,
+                                    &socket,
+                                    sender_addr,
+                                )
+                                .await;
+                                continue;
+                            }
 
+                            let Ok(permit) = semaphore.clone().try_acquire_owned() else {
+                                continue;
+                            };
+                            let peer = peer.clone();
+                            let socket = socket.clone();
+                            let nameserver = nameserver.clone();
+                            tokio::spawn(async move {
+                                let _permit = permit;
                                 LocalNameServer::respond_dns_request(
                                     nameserver,
                                     request,
@@ -299,10 +296,11 @@ impl LocalNameServer {
                                     sender_addr,
                                 )
                                 .await;
-                            }
-                            _ => {}
+                            });
                         }
-                    });
+                        TunnResult::Err(e) => telio_log_debug!("[DNS] Failed to decapsulate packet: {:?}", e),
+                        _ => {}
+                    }
                 },
                 // LLT-5597: periodic tick to drive timers when there is no traffic
                 _ = idle_timer.tick() => {
@@ -634,6 +632,16 @@ struct RequestInfo {
 }
 
 impl RequestInfo {
+    fn is_forward(&self) -> bool {
+        matches!(
+            self.payload,
+            PayloadRequestInfo::Udp {
+                dns_request: Some(PayloadDestination::Forward(_)),
+                ..
+            }
+        )
+    }
+
     fn dns_source(&self) -> SocketAddr {
         SocketAddr::new(self.ip.source_ip(), self.dns_source_port())
     }

@@ -1565,9 +1565,7 @@ async fn dns_request_local_nord_with_hickory_forwarder() {
     assert_a_records!(response, address);
 }
 
-// LLT-7993 should fix it
 #[tokio::test]
-#[should_panic(expected = "query tasks alive after")]
 async fn dns_flood_does_not_queue_unbounded_tasks() {
     let nameserver = nameserver_with_stub(UpstreamStubBehavior::BlackHole).await;
     let (client, _) = init_client_and_server(None, nameserver, TtlValue(60)).await;
@@ -1586,9 +1584,7 @@ async fn dns_flood_does_not_queue_unbounded_tasks() {
     );
 }
 
-// LLT-7993 should fix it
 #[tokio::test]
-#[should_panic(expected = "No dns answer during the flood")]
 async fn dns_flood_does_not_block_nord_queries() {
     let mut records = Records::new();
     let address = vec![IpAddr::V4(Ipv4Addr::new(100, 100, 100, 100))];
@@ -1617,9 +1613,7 @@ async fn dns_flood_does_not_block_nord_queries() {
     assert_a_records!(dns_answer_while_flooding, address);
 }
 
-// LLT-7993 should fix it
 #[tokio::test]
-#[should_panic(expected = "No forwarded dns answer after the flood")]
 async fn dns_forwarding_resumes_after_flood() {
     let nameserver = nameserver_with_stub(UpstreamStubBehavior::Reply(DUMMY_UPSTREAM_ANSWER)).await;
     let (client, _) = init_client_and_server(None, nameserver, TtlValue(60)).await;
