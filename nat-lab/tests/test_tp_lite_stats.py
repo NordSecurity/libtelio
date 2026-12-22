@@ -11,8 +11,8 @@ from tests.utils.bindings import (
     FeatureFirewall,
     DnsRedirect,
 )
-from tests.utils.connection import ConnectionTag
-from tests.utils.dns import query_dns, query_dns_port
+from tests.utils.connection import ConnectionTag, TargetOS
+from tests.utils.dns import dig_command, query_dns, query_dns_port
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError
 from typing import Optional
@@ -77,23 +77,69 @@ def _tp_lite_config(
 #
 # Here the standard, non-TP-Lite server is used to not have the collection trigger
 # be part of the collected stats
+async def _query_dns(
+    connection: Connection,
+    host_name: str,
+    dns_server: str,
+    expected_output: Optional[list[str]] = None,
+    quiet: bool = False,
+) -> None:
+    """An A query of `host_name` to `dns_server`. Windows' nslookup first looks the server
+    itself up (a PTR query to the same server), which TP-Lite counts as one more request, so
+    Windows uses bin/dns_query.py: one query, and dig's exit codes (0 on NXDOMAIN)."""
+    if connection.target_os != TargetOS.Windows:
+        await query_dns(
+            connection,
+            host_name,
+            expected_output=expected_output,
+            dns_server=dns_server,
+            options=["-type=a"],
+            quiet=quiet,
+        )
+        return
+    process = await connection.create_process(
+        dig_command(connection) + ["+timeout=5", f"@{dns_server}", host_name, "A"],
+        quiet=quiet,
+    ).execute()
+    if not quiet:
+        log.info("dns_query %s: %s", host_name, process.get_stdout())
+    for expected in expected_output or []:
+        assert expected in process.get_stdout(), f"{expected} not in the answer"
+
+
 async def _trigger_stats_collection(
     connection: Connection,
 ):
     default_dns_ip = config.LAN_ADDR_MAP[ConnectionTag.DOCKER_DNS_SERVER_1]["primary"]
 
     await asyncio.sleep(CALLBACK_INTERVAL_S + 1)
-    await query_dns(
-        connection, ALLOWED_DOMAIN, dns_server=default_dns_ip, options=["-type=a"]
-    )
+    await _query_dns(connection, ALLOWED_DOMAIN, default_dns_ip)
 
 
-async def _query_blocked_expect_failure(connection: Connection) -> None:
+async def _query_blocked_expect_failure(
+    connection: Connection,
+    domain: str = BLOCKED_NXDOMAIN,
+    dns_server: str = TP_LITE_DNS_IP,
+) -> None:
     """A blocked NXDOMAIN query against the TP-Lite server fails at the DNS level."""
-    with pytest.raises(Exception):
-        await query_dns(
-            connection, BLOCKED_NXDOMAIN, dns_server=TP_LITE_DNS_IP, options=["-type=a"]
+    if connection.target_os == TargetOS.Windows:
+        # bin/dns_query.py (see _query_dns): exit 0 on NXDOMAIN, with no answer
+        process = await connection.create_process(
+            dig_command(connection) + ["+timeout=5", f"@{dns_server}", domain, "A"]
+        ).execute()
+        log.info(
+            "dns_query %s: stdout: %s stderr: %s",
+            domain,
+            process.get_stdout(),
+            process.get_stderr(),
         )
+        assert _parse_dig_a_answer(process.get_stdout()) == (
+            None,
+            None,
+        ), f"{domain} resolved"
+        return
+    with pytest.raises(Exception):
+        await query_dns(connection, domain, dns_server=dns_server, options=["-type=a"])
 
 
 async def _dig_magic_dns(connection: Connection, domain: str) -> tuple[str, str]:
@@ -106,8 +152,8 @@ async def _dig_magic_dns(connection: Connection, domain: str) -> tuple[str, str]
     test_dns.py::test_dns_ttl_value.
     """
     process = await connection.create_process(
-        [
-            "dig",
+        dig_command(connection)
+        + [
             "+noall",
             "+nocmd",
             "+answer",
@@ -183,15 +229,11 @@ async def _bg_tp_lite_traffic(connection: Connection) -> None:
     while True:
         host = domains[i % len(domains)]
         try:
-            await query_dns(
-                connection,
-                host,
-                dns_server=TP_LITE_DNS_IP,
-                options=["-type=a", "-timeout=1"],
-                quiet=True,
-            )
+            await _query_dns(connection, host, TP_LITE_DNS_IP, quiet=True)
         except ProcessExecError as e:
-            assert f"server can't find {host}: NXDOMAIN" in e.stdout
+            # Windows' nslookup exits 0 on NXDOMAIN, and words its errors differently
+            if connection.target_os != TargetOS.Windows:
+                assert f"server can't find {host}: NXDOMAIN" in e.stdout
         await asyncio.sleep(0.5)
         i += 1
 
@@ -212,6 +254,23 @@ def _alpha_setup_params_default() -> SetupParameters:
     )
 
 
+# The same, with TP-Lite collected by the firewall in rustguard-nt's driver
+def _alpha_setup_params_with_firewall_rustguard() -> SetupParameters:
+    return SetupParameters(
+        connection_tag=ConnectionTag.VM_WINDOWS_1,
+        adapter_type_override=TelioAdapterType.WINDOWS_NATIVE_TUN,
+        features=_features_with_firewall(),
+    )
+
+
+def _alpha_setup_params_default_rustguard() -> SetupParameters:
+    return SetupParameters(
+        connection_tag=ConnectionTag.VM_WINDOWS_1,
+        adapter_type_override=TelioAdapterType.WINDOWS_NATIVE_TUN,
+        features=default_features(),
+    )
+
+
 class TestTpLiteStats:
     """TP-Lite stats collection — all tests share a single-node + VPN_1 setup."""
 
@@ -221,7 +280,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -247,9 +311,7 @@ class TestTpLiteStats:
 
         await client.tp_lite.enable_stats_collection(_tp_lite_config())
 
-        await query_dns(
-            connection, ALLOWED_DOMAIN, dns_server=TP_LITE_DNS_IP, options=["-type=a"]
-        )
+        await _query_dns(connection, ALLOWED_DOMAIN, TP_LITE_DNS_IP)
 
         # Query blocked domain
         await _query_blocked_expect_failure(connection)
@@ -257,18 +319,11 @@ class TestTpLiteStats:
         await _query_blocked_expect_failure(connection)
         # Query same domain but with the non-TP-Lite DNS server
         # Does not get logged in blocked domains or metrics
-        await query_dns(
-            connection,
-            BLOCKED_NXDOMAIN,
-            dns_server=standard_dns_ip,
-            options=["-type=a"],
-        )
+        await _query_dns(connection, BLOCKED_NXDOMAIN, standard_dns_ip)
 
         # Query blocked domain with different blocking mechanism
         # This should succeed at the DNS level (NOERROR) but be reported as blocked
-        await query_dns(
-            connection, BLOCKED_NULL_IP, dns_server=TP_LITE_DNS_IP, options=["-type=a"]
-        )
+        await _query_dns(connection, BLOCKED_NULL_IP, TP_LITE_DNS_IP)
 
         await _trigger_stats_collection(connection)
         num_calls, domains, metrics = await client.tp_lite.get_stats()
@@ -301,7 +356,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -384,7 +444,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -425,7 +490,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -454,7 +524,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_default())],
+        [
+            pytest.param(_alpha_setup_params_default()),
+            pytest.param(
+                _alpha_setup_params_default_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -481,7 +556,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -542,7 +622,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -601,7 +686,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -647,7 +737,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -700,7 +795,12 @@ class TestTpLiteStats:
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
-        [pytest.param(_alpha_setup_params_with_firewall())],
+        [
+            pytest.param(_alpha_setup_params_with_firewall()),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
+        ],
     )
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -735,13 +835,9 @@ class TestTpLiteStats:
 
         await client.tp_lite.enable_stats_collection(_tp_lite_config())
 
-        with pytest.raises(Exception):
-            await query_dns(
-                connection,
-                BLOCKED_NXDOMAIN,
-                dns_server=config.LIBTELIO_DNS_IPV4,
-                options=["-type=a"],
-            )
+        await _query_blocked_expect_failure(
+            connection, dns_server=config.LIBTELIO_DNS_IPV4
+        )
 
         await _trigger_stats_collection(connection)
         num_calls, domains, metrics = await client.tp_lite.get_stats()
@@ -777,7 +873,11 @@ class TestDnsWhitelisting:
                     adapter_type_override=TelioAdapterType.NEP_TUN,
                     features=_features_with_firewall(),
                 )
-            )
+            ),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(),
+                marks=pytest.mark.windows,
+            ),
         ],
     )
     @pytest.mark.asyncio
@@ -824,24 +924,17 @@ class TestDnsWhitelisting:
         # is now whitelisted, so the firewall DNATs the query to the standard DNS
         # server, which resolves it to WHITELIST_RESOLVED_IP. Getting that address
         # back proves the query was redirected.
-        await query_dns(
+        await _query_dns(
             connection,
             BLOCKED_NXDOMAIN,
-            dns_server=TP_LITE_DNS_IP,
+            TP_LITE_DNS_IP,
             expected_output=[WHITELIST_RESOLVED_IP],
-            options=["-type=a"],
         )
 
         # A domain that is NOT whitelisted still hits the blocking server, which
         # returns NXDOMAIN for it, confirming the redirect is scoped to the
         # whitelisted domains only.
-        with pytest.raises(Exception):
-            await query_dns(
-                connection,
-                "not-whitelisted.com",
-                dns_server=TP_LITE_DNS_IP,
-                options=["-type=a"],
-            )
+        await _query_blocked_expect_failure(connection, "not-whitelisted.com")
 
     @pytest.mark.parametrize(
         "alpha_setup_params",
@@ -852,7 +945,10 @@ class TestDnsWhitelisting:
                     adapter_type_override=TelioAdapterType.NEP_TUN,
                     features=_features_with_firewall(),
                 )
-            )
+            ),
+            pytest.param(
+                _alpha_setup_params_with_firewall_rustguard(), marks=pytest.mark.windows
+            ),
         ],
     )
     @pytest.mark.asyncio

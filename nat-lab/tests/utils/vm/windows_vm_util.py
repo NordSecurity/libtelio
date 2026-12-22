@@ -98,6 +98,8 @@ async def copy_binaries(
         (f"{DIST_DIR}sqlite3.dll", VM_UNIFFI_DIR, True),
         (f"{DIST_DIR}rustguard.dll", VM_UNIFFI_DIR, False),
         (f"{LOCAL_BIN_DIR}multicast.py", VM_TCLI_DIR, False),
+        (f"{LOCAL_BIN_DIR}netcat.py", VM_TCLI_DIR, False),
+        (f"{LOCAL_BIN_DIR}dns_query.py", VM_TCLI_DIR, False),
     ]
 
     for src, dst, allow_missing in files_to_copy:

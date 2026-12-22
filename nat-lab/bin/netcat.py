@@ -1,12 +1,18 @@
 import argparse
 import errno
+import os
 import selectors
 import socket
 import sys
+import threading
 import time
 
 UDP_SCAN_COUNT: int = 3
 RECV_SIZE = 4096
+# Windows' select() takes sockets only, so stdin is read by a thread there, and the selector
+# wakes up this often to notice that thread reaching EOF
+WINDOWS = sys.platform == "win32"
+WINDOWS_SELECT_TIMEOUT_S = 0.2
 
 
 class NetCat:
@@ -98,6 +104,16 @@ class NetCat:
         for _ in range(UDP_SCAN_COUNT):
             self.sock.send(b"X")
             time.sleep(0.5)
+        if WINDOWS:
+            # Windows reports an ICMP unreachable to a UDP socket on receive only (WinError
+            # 10054), never on send: peek, so that it fails the connect, like on Linux
+            self.sock.settimeout(WINDOWS_SELECT_TIMEOUT_S)
+            try:
+                self.sock.recv(RECV_SIZE, socket.MSG_PEEK)
+            except socket.timeout:
+                pass
+            finally:
+                self.sock.settimeout(None)
 
     def _register_socket(self):
         """Register the socket to the selector for read events"""
@@ -105,10 +121,21 @@ class NetCat:
 
     def _register_stdin(self):
         """Register stdin to the selector for read events, unless disabled"""
-        if not self.args.d:
-            self.selector.register(
-                sys.stdin, selectors.EVENT_READ, self._read_from_stdin
-            )
+        if self.args.d:
+            return
+        if WINDOWS:
+            threading.Thread(target=self._stdin_thread, daemon=True).start()
+            return
+        self.selector.register(sys.stdin, selectors.EVENT_READ, self._read_from_stdin)
+
+    def _stdin_thread(self):
+        """Windows: read stdin until EOF, sending each line over the socket"""
+        while not self.should_close:
+            try:
+                self._read_from_stdin()
+            except OSError as e:
+                print(f"nc: {e}", file=sys.stderr)
+                self.should_close = True
 
     def _read_from_socket(self):
         """Handle incoming data from the socket"""
@@ -134,7 +161,8 @@ class NetCat:
                 self.sock.send(data)
         else:
             # EOF on stdin
-            self.selector.unregister(sys.stdin)
+            if not WINDOWS:
+                self.selector.unregister(sys.stdin)
             self.should_close = True
 
     def run(self):
@@ -147,7 +175,9 @@ class NetCat:
                 self._register_socket()
                 self._register_stdin()
                 while not self.should_close:
-                    events = self.selector.select(timeout=None)
+                    events = self.selector.select(
+                        timeout=WINDOWS_SELECT_TIMEOUT_S if WINDOWS else None
+                    )
                     for key, _ in events:
                         callback = key.data
                         callback()
@@ -157,6 +187,9 @@ class NetCat:
         except OSError as e:
             print(f"nc: {e}", file=sys.stderr)
             if e.errno in (errno.EBADF, errno.ECONNREFUSED):
+                sys.exit(0)
+            # Windows reports an ICMP port unreachable on a UDP socket as WSAECONNRESET
+            if WINDOWS and isinstance(e, ConnectionResetError):
                 sys.exit(0)
             sys.exit(1)
         finally:
@@ -201,7 +234,19 @@ def main():
             parser.error("Hostname required")
 
     netcat = NetCat(args)
-    netcat.run()
+    if not WINDOWS:
+        netcat.run()
+        return
+    # The stdin thread may still be blocked reading stdin, and a regular exit then aborts with
+    # "could not acquire lock for <stdin>" (exit code 5): leave without finalizing
+    code = 0
+    try:
+        netcat.run()
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":
