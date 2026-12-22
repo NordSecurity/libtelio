@@ -71,11 +71,11 @@ pub struct Peer {
     pub time_since_last_handshake: Option<Duration>,
     /// The peer's preshared key
     pub preshared_key: Option<PresharedKey>,
-    /// Cipher suites advertised by the VPN server (NepTUN only).
+    /// Cipher suites advertised by the VPN server (NepTUN and rustguard-nt only).
     /// Other WireGuard implementations ignore this field.
     pub supported_ciphers: Option<Vec<Cipher>>,
-    /// Cipher selected by NepTUN after negotiating with the VPN server (read from UAPI get).
-    /// Always `None` for meshnet peers or when not using NepTUN.
+    /// Cipher selected by NepTUN or rustguard-nt after negotiating with the VPN server (read from
+    /// UAPI get). Always `None` for meshnet peers or when not using NepTUN or rustguard-nt.
     pub selected_cipher: Option<Cipher>,
 }
 
@@ -90,8 +90,7 @@ fn cipher_to_uapi(c: Cipher) -> wireguard_uapi::xplatform::Cipher {
 }
 
 /// Convert a [`wireguard_uapi::xplatform::Cipher`] to a [`telio_model::cipher::Cipher`].
-#[cfg(any(not(windows), test))]
-fn cipher_from_uapi(c: wireguard_uapi::xplatform::Cipher) -> Cipher {
+pub(crate) fn cipher_from_uapi(c: wireguard_uapi::xplatform::Cipher) -> Cipher {
     match c {
         wireguard_uapi::xplatform::Cipher::Chacha20Poly1305 => Cipher::Chacha20Poly1305,
         wireguard_uapi::xplatform::Cipher::Aegis256 => Cipher::Aegis256,
