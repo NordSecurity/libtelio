@@ -1,8 +1,9 @@
 import re
-from tests.config import LIBTELIO_DNS_IPV4
-from tests.utils.connection import Connection
+from tests.config import LIBTELIO_BINARY_PATH_WINDOWS_VM, LIBTELIO_DNS_IPV4
+from tests.utils.connection import Connection, TargetOS
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError
+from tests.utils.python import get_python_binary
 from typing import List, Optional
 
 
@@ -32,6 +33,17 @@ async def query_dns(
             assert re.search(expected_str, dns_output, re.DOTALL) is not None
 
 
+def dig_command(connection: Connection) -> List[str]:
+    """dig, or on Windows, which has none, bin/dns_query.py: the same arguments, and the answer
+    printed like `dig +noall +answer`"""
+    if connection.target_os == TargetOS.Windows:
+        return [
+            get_python_binary(connection),
+            LIBTELIO_BINARY_PATH_WINDOWS_VM + "dns_query.py",
+        ]
+    return ["dig"]
+
+
 async def query_dns_port(
     connection: Connection,
     port: str,
@@ -42,8 +54,7 @@ async def query_dns_port(
     extra_host_options: Optional[List[str]] = None,
     unexpected_output: Optional[List[str]] = None,
 ) -> None:
-    cmd = [
-        "dig",
+    cmd = dig_command(connection) + [
         options if options else "+timeout=1",
         "@" + dns_server,
         "-p",

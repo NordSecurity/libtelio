@@ -11,6 +11,8 @@ use pnet_packet::{
     icmp::{IcmpType, IcmpTypes},
     icmpv6::{Icmpv6Type, Icmpv6Types},
 };
+#[cfg(feature = "rustguard_firewall")]
+use std::{ffi::CStr, sync::Arc};
 use std::{
     ffi::{c_void, CString},
     fmt::Debug,
@@ -119,6 +121,34 @@ pub trait Firewall: Sync + Send {
     fn reset_connections(&self, pubkey: &PublicKey, sink: &mut dyn io::Write);
 }
 
+/// A firewall run outside this process's packet path: inside a kernel WireGuard driver
+/// (rustguard-nt) with libfirewall built in. Telio still decides the rules: [`StatefulFirewall`]
+/// builds the chain and hands it over, see [`StatefulFirewall::attach_offload`].
+#[cfg(feature = "rustguard_firewall")]
+pub trait FirewallOffload: Send + Sync {
+    /// Sets the firewall's chain.
+    ///
+    /// # Safety
+    /// `chain` points to a libfirewall `LibfwChainV2`, valid for the duration of the call.
+    unsafe fn set_chain(&self, chain: *const c_void) -> io::Result<()>;
+
+    /// Starts TP-Lite stats collection, `config` being libfirewall's JSON for it. Replaces a
+    /// collection started before.
+    ///
+    /// # Safety
+    /// `callback` is a libfirewall `LibfwCollectTpLiteStatsCallback`, which may be called with
+    /// `data` from any thread until [`Self::tp_lite_stop`] returns or the offload is gone.
+    unsafe fn tp_lite_start(
+        &self,
+        config: &CStr,
+        callback: *const c_void,
+        data: *mut c_void,
+    ) -> io::Result<()>;
+
+    /// Stops TP-Lite stats collection
+    fn tp_lite_stop(&self) -> io::Result<()>;
+}
+
 /// Possible permissions of the peer
 #[derive(Clone, Copy, Enum, Debug, PartialEq)]
 pub enum Permissions {
@@ -200,9 +230,10 @@ pub struct FirewallConfig {
 
 /// Stateful packet-filter firewall.
 pub struct StatefulFirewall {
-    /// Firewall loaded library
-    firewall_lib: Libfirewall,
-    /// Libfirewall instance
+    /// Firewall loaded library: none when the firewall runs only in an offload (see
+    /// [`FirewallOffload`])
+    firewall_lib: Option<Libfirewall>,
+    /// Libfirewall instance, null without `firewall_lib`
     firewall: *mut LibfwFirewall,
     /// Firewall configuration set at initialization
     config: FirewallConfig,
@@ -217,6 +248,12 @@ pub struct StatefulFirewall {
     configure_chain_fn: ConfigureChainFn,
     /// Callback for TP-Lite stats
     tp_lite_stats_cb: CallbackManager,
+    /// Where the chain and TP-Lite collection also go, when attached
+    #[cfg(feature = "rustguard_firewall")]
+    offload: RwLock<Option<Arc<dyn FirewallOffload>>>,
+    /// The TP-Lite collection's config while collecting, for an offload attached later
+    #[cfg(feature = "rustguard_firewall")]
+    tp_lite_config: RwLock<Option<CString>>,
 }
 
 // Access to internal firewall structs is guarded by locks, so that should be fine
@@ -234,8 +271,10 @@ impl LocalInterfacesObserver for StatefulFirewall {
 
 impl Drop for StatefulFirewall {
     fn drop(&mut self) {
-        unsafe {
-            self.firewall_lib.libfw_deinit(self.firewall);
+        if let Some(firewall_lib) = self.firewall_lib.as_ref() {
+            unsafe {
+                firewall_lib.libfw_deinit(self.firewall);
+            }
         }
     }
 }
@@ -255,6 +294,10 @@ pub enum Error {
     /// Failed to initialize TP-Lite stats collection
     #[error("TP-Lite stats collection initialization failed with error code {0}")]
     TpLiteInitFailed(LibfwResult::Type),
+    /// The offload failed to start TP-Lite stats collection
+    #[cfg(feature = "rustguard_firewall")]
+    #[error("TP-Lite stats collection in the firewall offload failed: {0}")]
+    TpLiteOffloadFailed(io::Error),
 }
 
 impl StatefulFirewall {
@@ -269,21 +312,41 @@ impl StatefulFirewall {
         feature: FeatureFirewall,
         configure_chain_fn: ConfigureChainFn,
     ) -> Result<Self, Error> {
-        let firewall_lib = Self::load_fw_module().map_err(Error::LibfirewallLoadFailed)?;
+        let firewall_lib = match Self::load_fw_module() {
+            Ok(firewall_lib) => Some(firewall_lib),
+            // On Windows the firewall can run in the adapter's driver instead (rustguard-nt)
+            #[cfg(all(windows, feature = "rustguard_firewall"))]
+            Err(err) => {
+                telio_log_info!(
+                    "No in-process libfirewall ({err}), the firewall runs only in the adapter's driver"
+                );
+                None
+            }
+            #[cfg(not(all(windows, feature = "rustguard_firewall")))]
+            Err(err) => return Err(Error::LibfirewallLoadFailed(err)),
+        };
 
-        // Let's initialize libfirewall logging first.
-        // We use TRACE level, which will be telio's level in pracice,
-        // as we use telio logging macros inside.
-        unsafe {
-            firewall_lib
-                .libfw_set_log_callback(LibfwLogLevel::LibfwLogLevelTrace, Some(log_callback));
-        }
+        let firewall = match firewall_lib.as_ref() {
+            Some(firewall_lib) => {
+                // Let's initialize libfirewall logging first.
+                // We use TRACE level, which will be telio's level in pracice,
+                // as we use telio logging macros inside.
+                unsafe {
+                    firewall_lib.libfw_set_log_callback(
+                        LibfwLogLevel::LibfwLogLevelTrace,
+                        Some(log_callback),
+                    );
+                }
 
-        // Create firewall instance
-        let firewall = unsafe { firewall_lib.libfw_init() };
-        if firewall.is_null() {
-            return Err(Error::FirewallInitFailed);
-        }
+                // Create firewall instance
+                let firewall = unsafe { firewall_lib.libfw_init() };
+                if firewall.is_null() {
+                    return Err(Error::FirewallInitFailed);
+                }
+                firewall
+            }
+            None => std::ptr::null_mut(),
+        };
 
         let config = FirewallConfig {
             allow_ipv6: use_ipv6,
@@ -299,6 +362,10 @@ impl StatefulFirewall {
             configured_state: RwLock::new(FirewallConfiguredState::default()),
             configure_chain_fn,
             tp_lite_stats_cb: CallbackManager::new(),
+            #[cfg(feature = "rustguard_firewall")]
+            offload: RwLock::new(None),
+            #[cfg(feature = "rustguard_firewall")]
+            tp_lite_config: RwLock::new(None),
         };
 
         result.refresh_chain();
@@ -350,12 +417,62 @@ impl StatefulFirewall {
             &interface_ips,
         );
 
-        unsafe {
-            self.firewall_lib.libfw_configure_chain_v2(
-                self.firewall,
-                (&ffi_chain.ffi_chain) as *const LibfwChainV2,
-            );
+        if let Some(firewall_lib) = self.firewall_lib.as_ref() {
+            unsafe {
+                firewall_lib.libfw_configure_chain_v2(
+                    self.firewall,
+                    (&ffi_chain.ffi_chain) as *const LibfwChainV2,
+                );
+            }
         }
+
+        #[cfg(feature = "rustguard_firewall")]
+        if let Some(offload) = self.offload.read().as_ref() {
+            let chain = (&ffi_chain.ffi_chain) as *const LibfwChainV2;
+            // SAFETY: the chain lives in `ffi_chain` until the end of this function
+            if let Err(err) = unsafe { offload.set_chain(chain.cast()) } {
+                telio_log_warn!("Failed to set the chain in the firewall offload: {err}");
+            }
+        }
+    }
+
+    /// Attaches the firewall offload the chain and the TP-Lite collection are handed over to
+    /// (and hands over the current ones), or detaches it with `None`.
+    #[cfg(feature = "rustguard_firewall")]
+    pub fn attach_offload(&self, offload: Option<Arc<dyn FirewallOffload>>) {
+        let attached = offload.is_some();
+        *self.offload.write() = offload;
+        if !attached {
+            telio_log_info!("Firewall offload detached");
+            return;
+        }
+        telio_log_info!("Firewall offload attached, handing over the chain");
+        self.refresh_chain();
+        if let Some(config) = self.tp_lite_config.read().clone() {
+            if let Err(err) = self.start_offload_tp_lite(&config) {
+                telio_log_warn!("Failed to hand TP-Lite stats collection over: {err}");
+            }
+        }
+    }
+
+    #[cfg(feature = "rustguard_firewall")]
+    fn start_offload_tp_lite(&self, config: &CStr) -> Result<(), Error> {
+        let Some(offload) = self.offload.read().clone() else {
+            return Ok(());
+        };
+        // SAFETY: `collect_stats` is a LibfwCollectTpLiteStatsCallback, and its data the
+        // callback manager's, which outlives the collection (stopped before it is replaced)
+        unsafe {
+            offload.tp_lite_start(
+                config,
+                collect_stats as *const c_void,
+                self.tp_lite_stats_cb.as_raw_ptr(),
+            )
+        }
+        .map_err(|err| {
+            telio_log_warn!("Failed to start TP-Lite stats collection in the offload: {err}");
+            Error::TpLiteOffloadFailed(err)
+        })
     }
 
     /// Register callback to get metrics and domains blocked by TP-Lite
@@ -396,13 +513,22 @@ impl StatefulFirewall {
             .force_plaintext_dns_for_servers = force_plaintext_dns_for_servers;
         self.refresh_chain();
 
-        let res = unsafe {
-            self.firewall_lib.libfw_enable_tp_lite_stats_collection(
-                self.firewall,
-                config.as_ptr(),
-                self.tp_lite_stats_cb.as_raw_ptr(),
-                Some(collect_stats),
-            )
+        #[cfg(feature = "rustguard_firewall")]
+        {
+            *self.tp_lite_config.write() = Some(config.clone());
+            self.start_offload_tp_lite(&config)?;
+        }
+
+        let res = match self.firewall_lib.as_ref() {
+            Some(firewall_lib) => unsafe {
+                firewall_lib.libfw_enable_tp_lite_stats_collection(
+                    self.firewall,
+                    config.as_ptr(),
+                    self.tp_lite_stats_cb.as_raw_ptr(),
+                    Some(collect_stats),
+                )
+            },
+            None => LibfwResult::LibfwSuccess,
         };
         match res {
             LibfwResult::LibfwSuccess => Ok(()),
@@ -420,10 +546,21 @@ impl StatefulFirewall {
             .force_plaintext_dns_for_servers = None;
         self.refresh_chain();
 
-        unsafe {
-            self.firewall_lib
-                .libfw_disable_tp_lite_stats_collection(self.firewall)
-        };
+        #[cfg(feature = "rustguard_firewall")]
+        {
+            *self.tp_lite_config.write() = None;
+            if let Some(offload) = self.offload.read().as_ref() {
+                if let Err(err) = offload.tp_lite_stop() {
+                    telio_log_warn!(
+                        "Failed to stop TP-Lite stats collection in the offload: {err}"
+                    );
+                }
+            }
+        }
+
+        if let Some(firewall_lib) = self.firewall_lib.as_ref() {
+            unsafe { firewall_lib.libfw_disable_tp_lite_stats_collection(self.firewall) };
+        }
     }
 
     /// Set the TP-Lite DNS whitelisting configuration: the whitelisted domains
@@ -815,10 +952,14 @@ impl Firewall for StatefulFirewall {
         buffer: &mut [u8],
         sink: &mut dyn io::Write,
     ) -> bool {
+        // Without the in-process library the firewall is in the adapter, past this packet path
+        let Some(firewall_lib) = self.firewall_lib.as_ref() else {
+            return true;
+        };
         let sink_ptr = &sink as *const &mut dyn io::Write;
         LibfwVerdict::LibfwVerdictAccept
             == unsafe {
-                self.firewall_lib.libfw_process_outbound_packet(
+                firewall_lib.libfw_process_outbound_packet(
                     self.firewall,
                     buffer.as_mut_ptr(),
                     buffer.len(),
@@ -835,9 +976,12 @@ impl Firewall for StatefulFirewall {
     /// Adds new connection to cache only if ip is whitelisted
     /// Allows all icmp packets except for request types
     fn process_inbound_packet(&self, public_key: &[u8; 32], buffer: &mut [u8]) -> bool {
+        let Some(firewall_lib) = self.firewall_lib.as_ref() else {
+            return true;
+        };
         LibfwVerdict::LibfwVerdictAccept
             == unsafe {
-                self.firewall_lib.libfw_process_inbound_packet(
+                firewall_lib.libfw_process_inbound_packet(
                     self.firewall,
                     buffer.as_mut_ptr(),
                     buffer.len(),
@@ -851,9 +995,12 @@ impl Firewall for StatefulFirewall {
 
     fn reset_connections(&self, pubkey: &PublicKey, sink: &mut dyn io::Write) {
         telio_log_debug!("Constructing connetion reset packets");
+        let Some(firewall_lib) = self.firewall_lib.as_ref() else {
+            return;
+        };
         let sink_ptr = &sink as *const &mut dyn io::Write;
         unsafe {
-            self.firewall_lib.libfw_trigger_stale_connection_close(
+            firewall_lib.libfw_trigger_stale_connection_close(
                 self.firewall,
                 pubkey.as_ptr(),
                 pubkey.len(),
@@ -881,7 +1028,7 @@ mod tests {
         ) -> Self {
             let mut result = Self {
                 firewall: 0x1 as *mut crate::libfirewall::LibfwFirewall,
-                firewall_lib: crate::libfirewall::MockLibfirewall::default(),
+                firewall_lib: Some(crate::libfirewall::MockLibfirewall::default()),
                 dynamic_state: RwLock::new(FirewallDynamicState::default()),
                 interface_ips: RwLock::new(Vec::new()),
                 configured_state: RwLock::new(FirewallConfiguredState::default()),
@@ -891,6 +1038,10 @@ mod tests {
                 },
                 configure_chain_fn,
                 tp_lite_stats_cb: CallbackManager::new(),
+                #[cfg(feature = "rustguard_firewall")]
+                offload: RwLock::new(None),
+                #[cfg(feature = "rustguard_firewall")]
+                tp_lite_config: RwLock::new(None),
             };
 
             result
@@ -906,7 +1057,9 @@ mod tests {
 
         /// Get mutable reference to mock library for setting expectations
         fn get_libfirewall_mock(&mut self) -> &mut crate::libfirewall::MockLibfirewall {
-            &mut self.firewall_lib
+            self.firewall_lib
+                .as_mut()
+                .expect("the mock firewall has its library")
         }
     }
 

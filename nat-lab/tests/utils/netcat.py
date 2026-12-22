@@ -1,6 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager
-from tests.config import LIBTELIO_BINARY_PATH_VM_MAC, TERMUX_BIN_VM_ANDROID
+from tests.config import (
+    LIBTELIO_BINARY_PATH_VM_MAC,
+    LIBTELIO_BINARY_PATH_WINDOWS_VM,
+    TERMUX_BIN_VM_ANDROID,
+)
 from tests.utils.connection import Connection, TargetOS
 from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
@@ -15,8 +19,11 @@ class NetCatError(Exception):
 
 def _get_netcat_base_command(connection: Connection) -> list[str]:
     if connection.target_os == TargetOS.Windows:
-        # TODO: LLT-5689 implement for windows
-        raise NotImplementedError
+        # The same Python netcat as on macOS, copied by windows_vm_util.copy_binaries
+        return [
+            get_python_binary(connection),
+            LIBTELIO_BINARY_PATH_WINDOWS_VM + "netcat.py",
+        ]
     if connection.target_os == TargetOS.Mac:
         return [
             get_python_binary(connection),
