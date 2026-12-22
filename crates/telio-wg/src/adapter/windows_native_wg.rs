@@ -849,11 +849,26 @@ impl WindowsNativeWg {
     }
 
     fn get_config_uapi(&self) -> Response {
-        match self.adapter.get_config_uapi() {
-            Ok(device) => Response {
-                errno: 0,
-                interface: Some(Interface::from(device)),
-            },
+        match self.adapter.get_config_uapi_with_ciphers() {
+            Ok((device, ciphers)) => {
+                // get::Peer has no field for the session's cipher: rustguard-nt reports it aside
+                let selected_ciphers: Vec<_> = device
+                    .peers
+                    .iter()
+                    .map(|peer| telio_crypto::PublicKey(*peer.public_key))
+                    .zip(ciphers)
+                    .collect();
+                let mut interface = Interface::from(device);
+                for (public_key, cipher) in selected_ciphers {
+                    if let Some(peer) = interface.peers.get_mut(&public_key) {
+                        peer.selected_cipher = cipher.map(crate::uapi::cipher_from_uapi);
+                    }
+                }
+                Response {
+                    errno: 0,
+                    interface: Some(interface),
+                }
+            }
             Err(win32_error) => {
                 // get_config_uapi returns os errors so this should be okay
                 let errno = match win32_error {
