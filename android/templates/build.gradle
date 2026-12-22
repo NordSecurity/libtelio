@@ -21,6 +21,14 @@ def packageVersionCode = 1
 def repoUrl = System.getenv('ARTIFACTORY_URL')
 def repoUsername = System.getenv('ARTIFACTORY_USERNAME')
 def repoPassword = System.getenv('ARTIFACTORY_PASSWORD')
+// Nexus variables for projects onboarded to Nexus Maven publishing
+def nexusRegistry = System.getenv('NEXUS_PUSH_REGISTRY')
+def nexusRepository = System.getenv('NEXUS_MAVEN_REPOSITORY_NAME')
+def nexusUsername = System.getenv('NEXUS_USER')
+def nexusPassword = System.getenv('NEXUS_PASSWORD')
+if (nexusRegistry && !nexusRegistry.contains('://')) {
+    nexusRegistry = 'https://' + nexusRegistry
+}
 
 repositories {
     google()
@@ -89,6 +97,28 @@ publishing {
                     dependencyNode.appendNode('version', it.version)
                     dependencyNode.appendNode('type', 'aar') // We use only dependencies with aar artifact type.
                 }
+            }
+        }
+    }
+
+    repositories {
+        maven {
+            name = 'nexus'
+            url = uri((nexusRegistry ?: 'https://nexus.invalid') + '/repository/' + nexusRepository + '/')
+            credentials {
+                username = nexusUsername
+                password = nexusPassword
+            }
+        }
+    }
+}
+
+tasks.withType(PublishToMavenRepository).configureEach {
+    doFirst {
+        if (repository.name == 'nexus') {
+            def missing = ['NEXUS_PUSH_REGISTRY', 'NEXUS_MAVEN_REPOSITORY_NAME', 'NEXUS_USER', 'NEXUS_PASSWORD'].findAll { !System.getenv(it) }
+            if (missing) {
+                throw new GradleException('Cannot publish to Nexus, missing environment variables: ' + missing.join(', '))
             }
         }
     }
