@@ -44,6 +44,12 @@ pub type FirewallResetConnsCb = Option<Arc<dyn Fn(&PublicKey, &mut dyn io::Write
 /// Function pointer for checking, whether the meshnet is enabled
 pub type IsMeshnetEnabledCb = Option<Arc<dyn Fn() -> bool + Send + Sync>>;
 
+/// Function pointer attaching (`Some`) or detaching (`None`) a firewall run in the adapter's
+/// driver to telio's firewall, which then hands its chain over to it
+#[cfg(feature = "rustguard_firewall")]
+pub type FirewallOffloadHostCb =
+    Option<Arc<dyn Fn(Option<Arc<dyn telio_firewall::firewall::FirewallOffload>>) + Send + Sync>>;
+
 /// Tunnel file descriptor
 #[cfg(not(target_os = "windows"))]
 #[cfg_attr(docsrs, doc(cfg(not(windows))))]
@@ -328,6 +334,11 @@ pub(crate) async fn start(cfg: Config) -> Result<Box<dyn Adapter>, Error> {
                     cfg.enable_dynamic_wg_nt_control,
                     cfg.enable_wg_nt_guid_rotation,
                     cfg.mtu,
+                    #[cfg(feature = "rustguard_firewall")]
+                    cfg.firewall_offload_host.clone(),
+                    // telio-core gives the reset callback only with neptun_reset_conns
+                    #[cfg(feature = "rustguard_firewall")]
+                    cfg.firewall_reset_connections.is_some(),
                 )
                 .await?,
             ))

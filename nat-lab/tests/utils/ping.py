@@ -100,7 +100,11 @@ class Ping:
     async def on_stdout(self, stdout: str) -> None:
         for line in stdout.splitlines():
             if self._ip_proto == IPProto.IPv6:
-                result = re.findall(REG_IPV6ADDR, line)
+                # Only replies ("64 bytes from <ip>", Windows' "Reply from <ip>"), not headers
+                # such as Windows' "Pinging <ip> with 32 bytes of data:"
+                if "from " not in line:
+                    continue
+                result = re.findall(REG_IPV6ADDR, line.split("from ", 1)[1])
                 if result and (ip_address(result[0]) == ip_address(self._ip)):
                     self._next_ping_event.set()
             else:
