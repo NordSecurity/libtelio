@@ -21,7 +21,7 @@ pub mod error;
 pub(crate) mod forward;
 
 pub use crate::dns::{DnsResolver, LocalDnsResolver};
-pub use nameserver::{LocalNameServer, NameServer};
+pub use nameserver::{LocalNameServer, NameServer, MAX_CONCURRENT_QUERIES};
 pub use resolver::Resolver;
 pub use zone::Records;
 

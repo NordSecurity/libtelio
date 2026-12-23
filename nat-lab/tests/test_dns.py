@@ -30,7 +30,12 @@ from tests.utils.connection_tracker import (
     EventType as ConnTrackerEventType,
 )
 from tests.utils.connection_util import generate_connection_tracker_config
-from tests.utils.dns import assert_no_dns_reply, query_dns, query_dns_port
+from tests.utils.dns import (
+    assert_no_dns_reply,
+    flood_dns,
+    query_dns,
+    query_dns_port,
+)
 from tests.utils.process import ProcessExecError
 from tests.utils.router import IPStack
 from typing import List, Optional
@@ -39,6 +44,8 @@ DNS_FORWARDER_PARAMS = [
     pytest.param(False, id="hickory"),
     pytest.param(True, id="raw"),
 ]
+
+DNS_FLOOD_QUERIES = 5000
 
 
 def get_dns_server_address(ip_stack: IPStack) -> str:
@@ -1290,6 +1297,43 @@ async def test_dns_no_reply_when_all_upstreams_silent(use_raw_forwarder: bool) -
             LIBTELIO_DNS_IPV4,
             timeout=6 if use_raw_forwarder else 12,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "use_raw_forwarder, recovery_secs",
+    [
+        # Upstream timeout (hickory 5s, raw 2s) + 2s margin
+        pytest.param(False, 7, id="hickory"),
+        pytest.param(True, 4, id="raw"),
+    ],
+)
+async def test_dns_answers_after_flood_of_slow_queries(
+    use_raw_forwarder: bool, recovery_secs: int
+) -> None:
+    async with AsyncExitStack() as exit_stack:
+        _, connection_alpha = await setup_forwarder_test_node(
+            exit_stack, use_raw_forwarder, [DNS_SERVER_1_IP]
+        )
+
+        async def assert_dns_answer(tries: int) -> None:
+            await query_dns_port(
+                connection_alpha,
+                "53",
+                "google.com",
+                dns_server=LIBTELIO_DNS_IPV4,
+                expected_output=["status: NOERROR", "ANSWER: 1"],
+                extra_host_options=[f"+tries={tries}"],
+            )
+
+        await assert_dns_answer(tries=1)
+
+        await flood_dns(
+            connection_alpha, "silent.com", LIBTELIO_DNS_IPV4, DNS_FLOOD_QUERIES
+        )
+
+        # dig waits 1s per try
+        await assert_dns_answer(tries=recovery_secs)
 
 
 @pytest.mark.asyncio
