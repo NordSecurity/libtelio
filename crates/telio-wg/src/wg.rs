@@ -124,6 +124,9 @@ pub struct Config {
     /// Callback of firewall to create connection reset packets
     /// for all active connections
     pub firewall_reset_connections: FirewallResetConnsCb,
+    /// Attaches the Windows adapter's firewall (rustguard-nt's) to telio's firewall
+    #[cfg(feature = "rustguard_firewall")]
+    pub firewall_offload_host: adapter::FirewallOffloadHostCb,
     /// Optional callback controlling dynamic WireGuard-NT behavior.
     /// When present, the callback is consulted by the Windows native adapter
     /// to determine whether meshnet is currently enabled.
@@ -263,6 +266,8 @@ impl DynamicWg {
     ///             firewall_process_outbound_callback:
     ///                 Some(Arc::new(firewall_filter_outbound_packets)),
     ///             firewall_reset_connections: None,
+    ///             #[cfg(feature = "rustguard_firewall")]
+    ///             firewall_offload_host: None,
     ///             enable_dynamic_wg_nt_control: None,
     ///             enable_wg_nt_guid_rotation: false,
     ///             mtu: None,
@@ -544,6 +549,8 @@ impl Config {
             firewall_process_inbound_callback: self.firewall_process_inbound_callback.clone(),
             firewall_process_outbound_callback: self.firewall_process_outbound_callback.clone(),
             firewall_reset_connections: self.firewall_reset_connections.clone(),
+            #[cfg(feature = "rustguard_firewall")]
+            firewall_offload_host: self.firewall_offload_host.clone(),
             enable_dynamic_wg_nt_control: self.enable_dynamic_wg_nt_control.clone(),
             enable_wg_nt_guid_rotation: self.enable_wg_nt_guid_rotation,
             mtu: self.mtu,
@@ -1169,6 +1176,8 @@ pub mod tests {
                 firewall_process_inbound_callback: Default::default(),
                 firewall_process_outbound_callback: Default::default(),
                 firewall_reset_connections: None,
+                #[cfg(feature = "rustguard_firewall")]
+                firewall_offload_host: None,
                 enable_dynamic_wg_nt_control: None,
                 enable_wg_nt_guid_rotation: true,
                 mtu: None,

@@ -178,6 +178,17 @@ where
     false
 }
 
+/// The OS error of a failed wireguard-nt call. rustguard.dll returns its error codes instead of
+/// setting the last error, so `IOError::last_os_error()` does not hold them.
+fn os_error(err: &WireGuardNTError) -> IOError {
+    match err {
+        WireGuardNTError::Driver(e) | WireGuardNTError::Windows(_, e) => {
+            IOError::from_raw_os_error(e.raw_os_error().unwrap_or(-1))
+        }
+        _ => IOError::from_raw_os_error(-1),
+    }
+}
+
 /// Telio wrapper around wireguard-nt
 pub struct WindowsNativeWg {
     // Object holding the adapter handle and associated wireguard functionality
@@ -196,6 +207,47 @@ pub struct WindowsNativeWg {
 
     /// Optional callback for dynamic WireGuard-NT behavior.
     enable_dynamic_wg_nt_control: IsMeshnetEnabledCb,
+
+    /// Detaches the adapter's firewall from telio's, once attached
+    #[cfg(feature = "rustguard_firewall")]
+    firewall_offload_host: super::FirewallOffloadHostCb,
+
+    /// Whether connections are reset when the exit node changes (`neptun_reset_conns`, as for
+    /// NepTUN), by the adapter's firewall
+    #[cfg(feature = "rustguard_firewall")]
+    firewall_reset_conns: bool,
+}
+
+/// The adapter's firewall (libfirewall, run in rustguard-nt's driver), which telio's firewall
+/// hands its chain and TP-Lite collection over to
+#[cfg(feature = "rustguard_firewall")]
+struct RustguardFirewall(Arc<wireguard_nt::Adapter>);
+
+#[cfg(feature = "rustguard_firewall")]
+impl telio_firewall::firewall::FirewallOffload for RustguardFirewall {
+    unsafe fn set_chain(&self, chain: *const c_void) -> std::io::Result<()> {
+        // SAFETY: as the caller promises, a LibfwChainV2 valid for the call
+        unsafe { self.0.firewall_set_chain(chain) }.map_err(|e| os_error(&e))
+    }
+
+    unsafe fn tp_lite_start(
+        &self,
+        config: &std::ffi::CStr,
+        callback: *const c_void,
+        data: *mut c_void,
+    ) -> std::io::Result<()> {
+        // SAFETY: as the caller promises, a LibfwCollectTpLiteStatsCallback: the C function type
+        // wireguard_nt::LibfwCollectTpLiteStatsCallback describes
+        let callback = unsafe {
+            mem::transmute::<*const c_void, wireguard_nt::LibfwCollectTpLiteStatsCallback>(callback)
+        };
+        // SAFETY: as the caller promises, callable with `data` until stopped
+        unsafe { self.0.tp_lite_start(config, callback, data) }.map_err(|e| os_error(&e))
+    }
+
+    fn tp_lite_stop(&self) -> std::io::Result<()> {
+        self.0.tp_lite_stop().map_err(|e| os_error(&e))
+    }
 }
 
 /// Error type implementation for wg-nt
@@ -227,6 +279,37 @@ impl WindowsNativeWg {
             watcher: watcher.clone(),
             iface_arrival: None,
             enable_dynamic_wg_nt_control,
+            #[cfg(feature = "rustguard_firewall")]
+            firewall_offload_host: None,
+            #[cfg(feature = "rustguard_firewall")]
+            firewall_reset_conns: false,
+        }
+    }
+
+    /// Enables the adapter's firewall and attaches it to telio's firewall through `host`
+    #[cfg(feature = "rustguard_firewall")]
+    fn attach_firewall_offload(&mut self, host: super::FirewallOffloadHostCb) {
+        let Some(host) = host else {
+            return;
+        };
+        if !self.adapter.has_firewall() {
+            telio_log_warn!("rustguard.dll has no firewall, so the adapter filters nothing");
+            return;
+        }
+        if let Err(e) = self.adapter.firewall_set_enabled(true, None) {
+            telio_log_warn!("Failed to enable the adapter's firewall: {e}");
+            return;
+        }
+        telio_log_info!("Adapter's firewall enabled, attaching it to telio's firewall");
+        host(Some(Arc::new(RustguardFirewall(self.adapter.clone()))));
+        self.firewall_offload_host = Some(host);
+    }
+
+    /// Detaches the adapter's firewall from telio's firewall
+    #[cfg(feature = "rustguard_firewall")]
+    fn detach_firewall_offload(&self) {
+        if let Some(host) = self.firewall_offload_host.as_ref() {
+            host(None);
         }
     }
 
@@ -641,8 +724,10 @@ impl WindowsNativeWg {
         enable_dynamic_wg_nt_control: IsMeshnetEnabledCb,
         enable_guid_rotation: bool,
         mtu: Option<u32>,
+        #[cfg(feature = "rustguard_firewall")] firewall_offload_host: super::FirewallOffloadHostCb,
+        #[cfg(feature = "rustguard_firewall")] firewall_reset_conns: bool,
     ) -> std::result::Result<Self, AdapterError> {
-        const SWD_WIREGUARD: &str = r"SYSTEM\CurrentControlSet\Enum\SWD\WireGuard";
+        const SWD_WIREGUARD: &str = r"SYSTEM\CurrentControlSet\Enum\SWD\RustGuard";
         telio_log_debug!("Print registry before adapter creation!");
         Self::print_registry_key_contents(HKEY_LOCAL_MACHINE, service::GUID_DEVINTERFACE_NET_STR);
         Self::print_registry_key_contents(HKEY_LOCAL_MACHINE, SWD_WIREGUARD);
@@ -660,7 +745,7 @@ impl WindowsNativeWg {
         };
         telio_log_debug!("Starting adapter creation from GUID slot {}", first_slot);
 
-        let dll_path = "wireguard.dll";
+        let dll_path = "rustguard.dll";
         let mut backoff_secs = CREATE_ADAPTER_INITIAL_BACKOFF_SECS;
         let mut attempt = 0;
         let mut wg_dev = loop {
@@ -719,9 +804,9 @@ impl WindowsNativeWg {
             name,
             enable_dynamic_wg_nt_control.is_some()
         );
-        if !service::wait_for_service("WireGuard", service::DEFAULT_SERVICE_WAIT_TIMEOUT) {
+        if !service::wait_for_service("RustGuard", service::DEFAULT_SERVICE_WAIT_TIMEOUT) {
             return Err(AdapterError::from(Error::Fail(
-                "WireGuard service not running".to_string(),
+                "RustGuard service not running".to_string(),
             )));
         }
         if !wg_dev
@@ -754,15 +839,36 @@ impl WindowsNativeWg {
             wg_dev.ensure_adapter_state(AdapterState::Up).await?;
         }
 
+        #[cfg(feature = "rustguard_firewall")]
+        {
+            wg_dev.firewall_reset_conns = firewall_reset_conns;
+            wg_dev.attach_firewall_offload(firewall_offload_host);
+        }
+
         Ok(wg_dev)
     }
 
     fn get_config_uapi(&self) -> Response {
-        match self.adapter.get_config_uapi() {
-            Ok(device) => Response {
-                errno: 0,
-                interface: Some(Interface::from(device)),
-            },
+        match self.adapter.get_config_uapi_with_ciphers() {
+            Ok((device, ciphers)) => {
+                // get::Peer has no field for the session's cipher: rustguard-nt reports it aside
+                let selected_ciphers: Vec<_> = device
+                    .peers
+                    .iter()
+                    .map(|peer| telio_crypto::PublicKey(*peer.public_key))
+                    .zip(ciphers)
+                    .collect();
+                let mut interface = Interface::from(device);
+                for (public_key, cipher) in selected_ciphers {
+                    if let Some(peer) = interface.peers.get_mut(&public_key) {
+                        peer.selected_cipher = cipher.map(crate::uapi::cipher_from_uapi);
+                    }
+                }
+                Response {
+                    errno: 0,
+                    interface: Some(interface),
+                }
+            }
             Err(win32_error) => {
                 // get_config_uapi returns os errors so this should be okay
                 let errno = match win32_error {
@@ -811,8 +917,8 @@ impl WindowsNativeWg {
                             AdapterState::Down
                         }
                     }
-                    Err(_) => {
-                        let err = IOError::last_os_error();
+                    Err(e) => {
+                        let err = os_error(&e);
                         telio_log_warn!("Failed to get adapter state, last error: {err:?}");
                         os_error_code.store(err.raw_os_error().unwrap_or(-1), Ordering::Relaxed);
                         return ControlFlow::Continue(());
@@ -838,11 +944,10 @@ impl WindowsNativeWg {
                     AdapterState::Down => self.adapter.down(),
                 };
 
-                if success.is_ok() {
-                    return ControlFlow::Break(());
-                }
-
-                let err = IOError::last_os_error();
+                let err = match success {
+                    Ok(()) => return ControlFlow::Break(()),
+                    Err(e) => os_error(&e),
+                };
                 telio_log_warn!(
                     "Failed to set adapter state to {want_adapter_state:?}, last error: {err:?}"
                 );
@@ -1040,8 +1145,24 @@ impl Adapter for WindowsNativeWg {
         self.luid
     }
 
+    /// Resets the connections of the exit node `exit_pubkey` left (TCP resets, and ICMP port
+    /// unreachables for UDP, to this device's stack): the adapter's firewall does it, as
+    /// libfirewall does for NepTUN
+    #[cfg(feature = "rustguard_firewall")]
+    async fn inject_reset_packets(&self, exit_pubkey: &telio_crypto::PublicKey) {
+        if !self.firewall_reset_conns || self.firewall_offload_host.is_none() {
+            return;
+        }
+        telio_log_debug!("Resetting existing connections in the adapter's firewall");
+        if let Err(e) = self.adapter.firewall_reset_peer(&exit_pubkey.0) {
+            telio_log_warn!("Failed to reset the connections in the adapter's firewall: {e}");
+        }
+    }
+
     async fn stop(&self) {
         telio_log_info!("wg-nt: stopping adapter");
+        #[cfg(feature = "rustguard_firewall")]
+        self.detach_firewall_offload();
         // Clear last known configuration and stop watcher
         if let Ok(mut interface_watcher) = self.watcher.clone().lock() {
             interface_watcher.clear_last_known_configuration();
@@ -1098,6 +1219,8 @@ impl Adapter for WindowsNativeWg {
 
 impl Drop for WindowsNativeWg {
     fn drop(&mut self) {
+        #[cfg(feature = "rustguard_firewall")]
+        self.detach_firewall_offload();
         self.cleanup();
         telio_log_info!("wg-nt: deleting adapter: done");
     }
@@ -1172,7 +1295,8 @@ mod tests {
 
     /// Slot 0 must keep producing the GUID that shipped before the pool was introduced,
     /// otherwise every existing installation loses its adapter identity on upgrade.
-    /// The expected value is the one observed in `SWD\WireGuard\{...}` on a live machine.
+    /// The expected value is the one observed in `SWD\WireGuard\{...}` on a live machine;
+    /// rustguard-nt keeps it, under its own enumerator `SWD\RustGuard`.
     #[test]
     fn primary_slot_guid_is_unchanged() {
         assert_eq!(
@@ -1183,7 +1307,7 @@ mod tests {
         );
         assert_eq!(
             WindowsNativeWg::own_instance_id("NordLynx", PRIMARY_GUID_SLOT),
-            r"SWD\WireGuard\{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}"
+            r"SWD\RustGuard\{FC01FCD5-2B9D-2FD8-78D8-CB78B313E2B2}"
         );
     }
 

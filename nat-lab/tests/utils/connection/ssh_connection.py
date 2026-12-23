@@ -148,7 +148,7 @@ class SshConnection(Connection):
                             ).execute()
 
                     yield connection
-        except OSError:
+        except OSError as connect_error:
             if tag is ConnectionTag.VM_WINDOWS_1:
                 try:
                     import tests.utils.connection_util  # pylint: disable=import-outside-toplevel
@@ -187,6 +187,17 @@ class SshConnection(Connection):
                 except Exception as e:  # pylint: disable=broad-exception-caught
                     log.error("An error occurred when querying Windows VM status")
                     log.error(e)
+
+                # A dead guest fails every later test too: say so, so the session stops
+                # (conftest's pytest_runtest_makereport)
+                from tests.utils.vm.vm_health import (  # pylint: disable=import-outside-toplevel
+                    VmDeadError,
+                    vm_dead_reason,
+                )
+
+                reason = await vm_dead_reason(tag)
+                if reason is not None:
+                    raise VmDeadError(reason) from connect_error
             raise
 
     def create_process(

@@ -1222,6 +1222,21 @@ impl Runtime {
         #[cfg(not(feature = "enable_firewall"))]
         let firewall_reset_connections = None;
 
+        // The Windows adapter attaches its driver's firewall here, and the chain goes there
+        #[cfg(feature = "rustguard_firewall")]
+        let firewall_offload_host = firewall.clone().map(|fw| {
+            Arc::new(
+                move |offload: Option<Arc<dyn telio_firewall::firewall::FirewallOffload>>| {
+                    fw.attach_offload(offload)
+                },
+            )
+                as Arc<
+                    dyn Fn(Option<Arc<dyn telio_firewall::firewall::FirewallOffload>>)
+                        + Send
+                        + Sync,
+                >
+        });
+
         let socket_pool = Arc::new({
             if let Some(protect) = protect.clone() {
                 SocketPool::new(protect)
@@ -1326,6 +1341,8 @@ impl Runtime {
                         firewall_process_inbound_callback,
                         firewall_process_outbound_callback,
                         firewall_reset_connections,
+                        #[cfg(feature = "rustguard_firewall")]
+                        firewall_offload_host,
                         enable_dynamic_wg_nt_control,
                         enable_wg_nt_guid_rotation: features.wireguard.enable_wg_nt_guid_rotation,
                         mtu: config.mtu,
@@ -1357,6 +1374,8 @@ impl Runtime {
                             firewall_process_inbound_callback,
                             firewall_process_outbound_callback,
                             firewall_reset_connections,
+                            #[cfg(feature = "rustguard_firewall")]
+                            firewall_offload_host,
                             enable_dynamic_wg_nt_control,
                             enable_wg_nt_guid_rotation: features.wireguard.enable_wg_nt_guid_rotation,
                             mtu: config.mtu,

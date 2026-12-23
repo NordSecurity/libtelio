@@ -6548,7 +6548,7 @@ dependencies = [
 [[package]]
 name = "wireguard-nt"
 version = "1.0.0"
-source = "git+https://github.com/NordSecurity/wireguard-nt-rust-wrapper.git?tag=v1.6.0#a798ce6871231483b77eee1293b8b9ef6d227bb8"
+source = "git+https://github.com/NordSecurity/wireguard-nt-rust-wrapper.git?rev=94669e9c8b55eb3c94cb524f995f6baacca2342a#94669e9c8b55eb3c94cb524f995f6baacca2342a"
 dependencies = [
  "bitflags",
  "getrandom 0.4.4",
