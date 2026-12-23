@@ -1344,4 +1344,3 @@ networks:
       driver: default
       config:
         - subnet: 192.168.118.0/24
-
