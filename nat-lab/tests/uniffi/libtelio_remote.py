@@ -320,6 +320,10 @@ class LibtelioWrapper:
         self._libtelio.generate_error(from_async)
 
     @serialize_error
+    def get_memory_usage(self) -> int:
+        return libtelio.get_memory_usage()
+
+    @serialize_error
     def flush_logs(self):
         self.logger_cb.logfile.flush()
 
