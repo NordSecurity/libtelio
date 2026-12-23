@@ -1616,3 +1616,29 @@ async fn dns_flood_does_not_block_nord_queries() {
     .expect("DNS response missing");
     assert_a_records!(dns_answer_while_flooding, address);
 }
+
+// LLT-7993 should fix it
+#[tokio::test]
+#[should_panic(expected = "No forwarded dns answer after the flood")]
+async fn dns_forwarding_resumes_after_flood() {
+    let nameserver = nameserver_with_stub(UpstreamStubBehavior::Reply(DUMMY_UPSTREAM_ANSWER)).await;
+    let (client, _) = init_client_and_server(None, nameserver, TtlValue(60)).await;
+    client.do_handshake().await;
+
+    let dns_answer = client
+        .send_dns_request("before.example.com", DnsTestType::CorrectIpv4)
+        .await
+        .expect("DNS response missing");
+    assert_a_records!(dns_answer, vec![DUMMY_UPSTREAM_ANSWER]);
+
+    client.flood().await;
+
+    // Flood queries hold all permits until the 2 s upstream timeout
+    sleep(Duration::from_secs(3)).await;
+
+    let dns_answer_after_flood = client
+        .send_dns_request("after.example.com", DnsTestType::CorrectIpv4)
+        .await
+        .expect("DNS response missing");
+    assert_a_records!(dns_answer_after_flood, vec![DUMMY_UPSTREAM_ANSWER]);
+}
