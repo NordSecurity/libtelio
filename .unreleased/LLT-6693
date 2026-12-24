@@ -1,0 +1,1 @@
+The nordvpnlite status command will now return an empty status if it has to wait too long to get an actual status

@@ -153,6 +153,14 @@ async fn client_main(cmd: Cmd) -> Result<(), NordVpnLiteError> {
                     println!("Daemon is not ready, ignoring");
                     Err(NordVpnLiteError::CommandFailed(cmd))
                 }
+                CommandResponse::DaemonBusy { err_on_busy } => {
+                    println!(r#"{{"busy": true}}"#);
+                    if err_on_busy {
+                        Err(NordVpnLiteError::CommandFailed(cmd))
+                    } else {
+                        Ok(())
+                    }
+                }
                 CommandResponse::Err(e) => {
                     println!("Command executed failed: {e}");
                     Err(NordVpnLiteError::CommandFailed(cmd))
@@ -447,7 +455,10 @@ mod tests {
             match cmd {
                 // Stopping an already stopped daemon is not an error, everything else is.
                 ClientCmd::QuitDaemon => assert_matches!(handle_missing_daemon(cmd), Ok(())),
-                ClientCmd::IsAlive | ClientCmd::GetStatus | ClientCmd::Reload => assert_matches!(
+                ClientCmd::IsAlive
+                | ClientCmd::GetStatus
+                | ClientCmd::BlockDaemonTaskLoop
+                | ClientCmd::Reload => assert_matches!(
                     handle_missing_daemon(cmd),
                     Err(NordVpnLiteError::DaemonIsNotRunning)
                 ),

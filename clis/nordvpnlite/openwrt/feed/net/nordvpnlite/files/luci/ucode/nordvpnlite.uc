@@ -286,6 +286,14 @@ return {
 					};
 				}
 
+				if (status.busy == true) {
+					return {
+						success: true,
+						running: true,
+						busy: true
+					};
+				}
+
 				return {
 					success: true,
 					running: true,

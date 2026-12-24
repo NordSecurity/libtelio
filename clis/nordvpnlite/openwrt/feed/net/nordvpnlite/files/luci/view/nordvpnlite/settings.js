@@ -229,6 +229,9 @@ return view.extend({
         var data = this.getRuntimeStatusDisplayData(status);
 
         this.runtimeStatus = status || null;
+        this.setRuntimeStatusField('nordvpnlite-runtime-message', status && status.busy === true
+            ? _('Failed to get status; NordVPN Lite is busy. Please try again.')
+            : '');
         this.setRuntimeStatusField('nordvpnlite-runtime-telio', data.telio_running);
         this.setRuntimeStatusField('nordvpnlite-runtime-ip', data.ip_address);
         this.setRuntimeStatusField('nordvpnlite-runtime-identifier', data.identifier);
@@ -248,6 +251,12 @@ return view.extend({
 
             if (!res || res.success !== true) {
                 ui.addNotification(_('Status lookup failed'), E('p', (res && res.error) ? String(res.error) : _('Unable to fetch NordVPN Lite runtime status.')));
+                return;
+            }
+
+            if (res.busy === true) {
+                this.updateRuntimeStatusPanel(res);
+                ui.addNotification(_('Status lookup failed'), E('p', _('Failed to get status; NordVPN Lite is busy. Please try again.')));
                 return;
             }
 
@@ -415,7 +424,11 @@ return view.extend({
             E('div', { 'class': 'cbi-value' }, [
                 E('label', { 'class': 'cbi-value-title' }, _('Runtime Status')),
                 E('div', { 'class': 'cbi-value-field' }, E('div', {}, [
-                    btnGetStatus
+                    btnGetStatus,
+                    E('div', { 'id': 'nordvpnlite-runtime-message', 'role': 'status' },
+                        this.runtimeStatus && this.runtimeStatus.busy === true
+                            ? _('Failed to get status; NordVPN Lite is busy. Please try again.')
+                            : '')
                 ]))
             ]),
             E('div', { 'class': 'cbi-value' }, [

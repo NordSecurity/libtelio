@@ -5,7 +5,7 @@ use nix::sys::signal::Signal;
 use serde::{Deserialize, Serialize};
 use serde_json::error::Error as SerdeJsonError;
 use signal_hook_tokio::Signals;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use telio_core::connection_config::VpnConnectionConfigBuilder;
 use telio_core::crypto::PublicKey;
@@ -17,9 +17,11 @@ use tokio::{
     sync::{mpsc, oneshot},
     time::Duration,
 };
+use tracing::level_filters::LevelFilter;
 use tracing::{debug, error, info, trace, warn};
 use tracing_appender::rolling::InitError;
 
+use crate::interface::InterfaceConfigurationProvider;
 use crate::logging;
 use telio_core::telio_utils::select;
 
@@ -105,6 +107,8 @@ pub struct TelioStatusReport {
     pub ip_address: Option<IpAddr>,
     /// VPN server node
     pub exit_node: Option<ExitNodeStatus>,
+    /// Whether routing has been set up for the exit node
+    pub exit_routing: bool,
 }
 
 /// Description of the exit Node
@@ -148,6 +152,7 @@ struct TelioContext {
     config: NordVpnLiteConfig,
     exit_node: Option<ExitNodeStatus>,
     requested_exit_node: Option<ExitNodeConfig>,
+    has_set_exit_routes: bool,
 }
 
 impl TelioContext {
@@ -199,6 +204,7 @@ impl TelioContext {
             config,
             exit_node: None,
             requested_exit_node: None,
+            has_set_exit_routes: false,
         })
     }
 
@@ -281,6 +287,7 @@ impl TelioContext {
                         error!("Failed to set routes for exit routing with error '{e:?}'")
                     })?;
                 self.requested_exit_node = None;
+                self.has_set_exit_routes = true;
             }
         }
         Ok(())
@@ -290,12 +297,35 @@ impl TelioContext {
 impl TelioTaskCmd {
     fn execute(self, ctx: &mut TelioContext) -> Result<TelioTaskOutcome, NordVpnLiteError> {
         match self {
+            TelioTaskCmd::BlockDaemonTaskLoop => {
+                // An malicious app on the same machine as nordvpnlite could
+                // theoretically use this command to prevent a legitimate user
+                // from running commands. Therefore, a simple safeguard is added
+                // so that actually blocking the task loop should practically only
+                // be available during testing
+                const NATLAB_DNS_SERVER: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 80, 82));
+                let has_only_natlab_dns_server = ctx.config.dns.as_slice() == [NATLAB_DNS_SERVER];
+                let manual_interface_setup =
+                    ctx.config.interface.config_provider == InterfaceConfigurationProvider::Manual;
+                let log_level_is_debug = ctx.config.log_level == LevelFilter::DEBUG;
+                if has_only_natlab_dns_server && manual_interface_setup && log_level_is_debug {
+                    // Sleep for one second longer than the nordvpnlite
+                    // frontend waits for a command to finish, to allow
+                    // testing how other commands handle being blocked
+                    std::thread::sleep(Duration::from_secs(TIMEOUT_SEC + 1));
+                }
+                Ok(TelioTaskOutcome::Continue)
+            }
             TelioTaskCmd::GetStatus(response_tx_channel) => {
                 ctx.fetch_exit_node()?;
+                let exit_routing = ctx.has_set_exit_routes
+                    || ctx.config.interface.config_provider
+                        == InterfaceConfigurationProvider::Manual;
                 let status_report = TelioStatusReport {
                     telio_is_running: ctx.telio.is_running(),
                     ip_address: ctx.interface_config_provider.get_ip(),
                     exit_node: ctx.exit_node.clone(),
+                    exit_routing,
                 };
                 debug!("Telio status: {:#?}", status_report);
                 if response_tx_channel.send(status_report).is_err() {
@@ -307,6 +337,8 @@ impl TelioTaskCmd {
                 .set_exit_routes(Some(pubkey))
                 .map(|_| TelioTaskOutcome::Continue),
             TelioTaskCmd::ConnectToExitNode(exit_node) => {
+                ctx.has_set_exit_routes = false;
+
                 let endpoint = SocketAddr::new(
                     exit_node.endpoint.address,
                     ctx.config
