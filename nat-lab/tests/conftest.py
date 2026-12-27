@@ -22,6 +22,7 @@ from tests.conftest_helpers.setup_checks import (
     get_session_vm_marks,
 )
 from tests.conftest_helpers.sharding import select_for_this_shard
+from tests.conftest_helpers.windows_tracing import WindowsTracing
 from tests.helpers import SetupParameters
 from tests.log_collector import LOG_COLLECTORS, save_windows_registry_snapshot
 from tests.utils.bindings import TelioAdapterType
@@ -356,6 +357,7 @@ class _PhaseTimeout:
 def pytest_configure(config):
     config.pluginmanager.register(_PhaseTimeout())
     config.pluginmanager.register(WindowsLeftoverGuard())
+    config.pluginmanager.register(WindowsTracing())
 
 
 # Session-long AsyncExitStack is created at session start and closed at session finish.
