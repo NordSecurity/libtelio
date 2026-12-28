@@ -1015,22 +1015,28 @@ impl Device {
 
 // Test-only: a known chain of nested async calls (foo -> bar -> baz -> quux) used by
 // `generate_async_backtrace`. nat-lab `test_backtrace.py` checks that the error backtrace
-// resolves to exactly these functions and source lines, so moving them requires updating
-// the expected line numbers in that test.
+// resolves to exactly these functions and to the one source line under `backtrace-frame-marker` comment with a proper marker
+// for Windows there is a special marker with added "-windows": it pointing the line with closing brace of the function
+// markers have to be unique per file!
 async fn foo() -> Result<()> {
+    // backtrace-frame-marker: foo
     bar().await
 }
 
 async fn bar() -> Result<()> {
+    // backtrace-frame-marker: bar
     baz().await
 }
 
 async fn baz() -> Result<()> {
+    // backtrace-frame-marker: baz
     quux().await
 }
 
 async fn quux() -> Result<()> {
+    // backtrace-frame-marker: quux
     Err(ErrorVariant::PollingPeriodZero.into())
+    // backtrace-frame-marker: quux-windows
 }
 
 impl Drop for Device {

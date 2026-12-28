@@ -1,7 +1,9 @@
 import os
 import pytest
+import re
 from dataclasses import dataclass
-from pathlib import PureWindowsPath
+from pathlib import PurePosixPath, PureWindowsPath
+from tests.config import get_root_path
 from tests.helpers import SetupParameters, Environment
 from tests.libtelio_client import Client
 from tests.uniffi.libtelio_proxy import BacktraceLocation, LibtelioError
@@ -15,20 +17,35 @@ from typing import Awaitable, Callable, Dict, List, Optional
 
 LIBTELIO_MODULES = {"libtelio.so", "libtelio.dylib", "telio.dll"}
 RELEASE_PROFILE = "release"
+MARKER_SEARCH_PATTERN = re.compile(r"^\s*// backtrace-frame-marker: (\S+)\s*$")
+
+
+# Helper function to find a marker in the source file. Each marker has to be unique per file!
+def find_marker_line(file_path: str, marker: str) -> int:
+    """Returns the number of the line below the `// backtrace-frame-marker: <marker>` comment."""
+    with open(get_root_path(file_path), encoding="utf-8") as source:
+        lines = [
+            line_number + 1
+            for line_number, line in enumerate(source, start=1)
+            if (match := MARKER_SEARCH_PATTERN.match(line)) and match.group(1) == marker
+        ]
+    assert (
+        len(lines) == 1
+    ), f"expected one '{marker}' marker in {file_path}, found: {lines}"
+    return lines[0]
 
 
 @dataclass(frozen=True)
 class ExpectedFrame:
     function: str
-    # Line the frame must resolve to, None = only function name and file are verified.
-    line: Optional[int] = None
-    # Per-OS line overrides, for toolchains that attribute the frame to a different line.
-    os_lines: Optional[Dict[TargetOS, int]] = None
+    # Marker before the line expected by the test, None = line number not verified
+    marker: Optional[str] = None
+    # handy override per OS. For case when for particulas OS test should expect a different line number
+    os_markers: Optional[Dict[TargetOS, str]] = None
 
-    def line_for(self, target_os: TargetOS) -> Optional[int]:
-        if self.os_lines and target_os in self.os_lines:
-            return self.os_lines[target_os]
-        return self.line
+    def line_for(self, target_os: TargetOS, file_path: str) -> Optional[int]:
+        marker = (self.os_markers or {}).get(target_os, self.marker)
+        return find_marker_line(file_path, marker) if marker else None
 
 
 @dataclass(frozen=True)
@@ -37,7 +54,13 @@ class ErrorSource:
     message: str
     allowed_errors: List[str]
     calls_innermost_first: List[ExpectedFrame]
-    file_name: str
+    # path from the project root, ie: "src/ffi.rs"
+    file_path: str
+
+    # getter for file name from file path
+    @property
+    def file_name(self) -> str:
+        return PurePosixPath(self.file_path).name
 
 
 STACK_PANIC = ErrorSource(
@@ -46,10 +69,14 @@ STACK_PANIC = ErrorSource(
     allowed_errors=[r"panicked at src.ffi\.rs"],
     calls_innermost_first=[
         ExpectedFrame("TelioError"),
-        ExpectedFrame("catch_ffi_panic", 109, {TargetOS.Windows: 112}),
-        ExpectedFrame("generate_stack_panic", 1118),
+        ExpectedFrame(
+            "catch_ffi_panic",
+            "catch_ffi_panic-panic",
+            {TargetOS.Windows: "catch_ffi_panic-panic-windows"},
+        ),
+        ExpectedFrame("generate_stack_panic", "generate_stack_panic"),
     ],
-    file_name="ffi.rs",
+    file_path="src/ffi.rs",
 )
 
 GENERATED_ERROR = ErrorSource(
@@ -58,14 +85,22 @@ GENERATED_ERROR = ErrorSource(
     allowed_errors=[],
     calls_innermost_first=[
         ExpectedFrame("TelioError"),
-        ExpectedFrame("quux", 1175),
-        ExpectedFrame("baz", 1171),
-        ExpectedFrame("bar", 1167),
-        ExpectedFrame("foo", 1163),
-        ExpectedFrame("catch_ffi_panic", 95, {TargetOS.Windows: 102}),
-        ExpectedFrame("generate_error", 1157, {TargetOS.Windows: 1150}),
+        ExpectedFrame("quux", "quux"),
+        ExpectedFrame("baz", "baz"),
+        ExpectedFrame("bar", "bar"),
+        ExpectedFrame("foo", "foo"),
+        ExpectedFrame(
+            "catch_ffi_panic",
+            "catch_ffi_panic-call",
+            {TargetOS.Windows: "catch_ffi_panic-call-windows"},
+        ),
+        ExpectedFrame(
+            "generate_error",
+            "generate_error",
+            {TargetOS.Windows: "generate_error-windows"},
+        ),
     ],
-    file_name="ffi.rs",
+    file_path="src/ffi.rs",
 )
 
 GENERATED_ASYNC_ERROR = ErrorSource(
@@ -73,12 +108,12 @@ GENERATED_ASYNC_ERROR = ErrorSource(
     message="UnknownError: PollingPeriodZero",
     allowed_errors=[],
     calls_innermost_first=[
-        ExpectedFrame("quux", 1033, {TargetOS.Windows: 1034}),
-        ExpectedFrame("baz", 1029),
-        ExpectedFrame("bar", 1025),
-        ExpectedFrame("foo", 1021),
+        ExpectedFrame("quux", "quux", {TargetOS.Windows: "quux-windows"}),
+        ExpectedFrame("baz", "baz"),
+        ExpectedFrame("bar", "bar"),
+        ExpectedFrame("foo", "foo"),
     ],
-    file_name="device.rs",
+    file_path="crates/telio-core/src/device.rs",
 )
 
 ERROR_SOURCES = [
@@ -142,7 +177,7 @@ def verify_calls_in_order(
         assert (
             resolved is not None
         ), f"{frame.function} ({source.file_name}) not found in order in: {functions}"
-        expected_line = frame.line_for(target_os)
+        expected_line = frame.line_for(target_os, source.file_path)
         if expected_line is not None:
             assert resolved.line == expected_line, (
                 f"{frame.function}: expected {source.file_name}:{expected_line} "

@@ -92,6 +92,7 @@ fn catch_ffi_panic<T, F>(expr: F) -> FfiResult<T>
 where
     F: FnMut() -> FfiResult<T>,
 {
+    // backtrace-frame-marker: catch_ffi_panic-call
     let result = panic::catch_unwind(AssertUnwindSafe(expr)).map_err(|e| {
         let message = panic_handling::recover_panic_message(e)
             .unwrap_or_else(|| DEFAULT_PANIC_MSG.to_string());
@@ -99,6 +100,7 @@ where
     });
     match result {
         Ok(Ok(res)) => Ok(res),
+        // backtrace-frame-marker: catch_ffi_panic-call-windows
         Ok(Err(err)) => {
             error_handling::update_last_error(anyhow!(err.to_string()));
             Err(err)
@@ -106,9 +108,11 @@ where
         Err(err) => {
             let err_string = err.to_string();
             error_handling::update_last_error(anyhow!(err_string.clone()));
+            // backtrace-frame-marker: catch_ffi_panic-panic
             Err(TelioError::new(TelioErrorVariant::UnknownError {
                 inner: err_string,
             }))
+            // backtrace-frame-marker: catch_ffi_panic-panic-windows
         }
     }
 }
@@ -1115,6 +1119,7 @@ impl Telio {
     #[allow(clippy::panic)]
     /// For testing only.
     pub fn generate_stack_panic(&self) -> FfiResult<()> {
+        // backtrace-frame-marker: generate_stack_panic
         catch_ffi_panic(|| {
             if let Ok(true) = self.device_op(true, |dev| Ok(dev.is_running())) {
                 panic!("runtime_panic_test_call_stack");
@@ -1147,6 +1152,7 @@ impl Telio {
     /// For testing only.
     pub fn generate_error(&self, from_async: bool) -> FfiResult<()> {
         if from_async {
+            // backtrace-frame-marker: generate_error-windows
             catch_ffi_panic(|| {
                 self.device_op(true, |dev| {
                     dev.generate_async_backtrace()
@@ -1154,24 +1160,29 @@ impl Telio {
                 })
             })
         } else {
+            // backtrace-frame-marker: generate_error
             catch_ffi_panic(foo)
         }
     }
 }
 
 fn foo() -> FfiResult<()> {
+    // backtrace-frame-marker: foo
     bar()
 }
 
 fn bar() -> FfiResult<()> {
+    // backtrace-frame-marker: bar
     baz()
 }
 
 fn baz() -> FfiResult<()> {
+    // backtrace-frame-marker: baz
     quux()
 }
 
 fn quux() -> FfiResult<()> {
+    // backtrace-frame-marker: quux
     Err(TelioError::new(TelioErrorVariant::UnknownError {
         inner: GENERATED_ERROR_MESSAGE.to_owned(),
     }))
