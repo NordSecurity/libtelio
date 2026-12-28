@@ -1,8 +1,10 @@
 import re
+from scapy.all import DNS, DNSQR
 from tests.config import LIBTELIO_DNS_IPV4
 from tests.utils.connection import Connection
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError
+from tests.utils.python import get_python_binary
 from typing import List, Optional
 
 
@@ -91,3 +93,25 @@ async def assert_no_dns_reply(
         assert "status:" not in e.stdout, e.stdout
         return
     assert False, f"Expected no DNS reply, got: {response.get_stdout()}"
+
+
+async def flood_dns(
+    connection: Connection, host_name: str, dns_server: str, count: int
+) -> None:
+    query = bytes(DNS(id=1, rd=1, qd=DNSQR(qname=host_name)))
+    script = (
+        "import socket, time\n"
+        "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+        "start = time.monotonic()\n"
+        f"for _ in range({count}):\n"
+        f"    s.sendto({query!r}, ({dns_server!r}, 53))\n"
+        # Slow down the flood so that the tunnel does not drop packets
+        "    time.sleep(0.001)\n"
+        # Slow CI runner guard, flood needs a minimum rate to avoid false positives, for
+        # VCP scenario
+        "elapsed = time.monotonic() - start\n"
+        "assert elapsed < 9, f'flood too slow: {elapsed:.1f}s'\n"
+    )
+    _ = await connection.create_process(
+        [get_python_binary(connection), "-c", script]
+    ).execute()

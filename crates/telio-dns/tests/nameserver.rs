@@ -18,9 +18,8 @@ use std::{
     str::FromStr,
     sync::Arc,
 };
-use telio_dns::{LocalNameServer, NameServer, Records};
+use telio_dns::{LocalNameServer, NameServer, Records, MAX_CONCURRENT_QUERIES};
 use telio_model::{constants::DNS_PORT, features::TtlValue};
-use tokio::task::JoinHandle;
 use tokio::time::sleep;
 use tokio::{
     self,
@@ -41,6 +40,8 @@ const MAX_PACKET: usize = 2048;
 const USE_RAW_FORWARDER: bool = true;
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
+const DUMMY_UPSTREAM_ANSWER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+const FLOOD_QUERIES: usize = 32 * MAX_CONCURRENT_QUERIES;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DnsResponse {
@@ -187,11 +188,9 @@ impl WGClient {
         }
     }
 
-    async fn send_dns_request(&self, query: &str, test_type: DnsTestType) -> Option<DnsResponse> {
+    async fn send_dns_request_no_wait(&self, query: &str, test_type: DnsTestType) {
         let request = WGClient::build_dns_request(query, test_type);
-
         let mut sending_buffer = vec![0u8; MAX_PACKET];
-        let mut receiving_buffer = vec![0u8; MAX_PACKET];
 
         match self
             .tunnel
@@ -208,6 +207,30 @@ impl WGClient {
             TunnResult::Err(e) => panic!("Encapsulate error: {:?}", e),
             _ => panic!("Unexpected TunnResult while sending the dns request"),
         }
+    }
+
+    /// Returns the highest number of alive tasks seen during the flood.
+    async fn flood(&self) -> usize {
+        let metrics = tokio::runtime::Handle::current().metrics();
+        let mut peak = 0;
+        for i in 0..FLOOD_QUERIES {
+            self.send_dns_request_no_wait(
+                &format!("flood{}.example.com", i),
+                DnsTestType::CorrectIpv4,
+            )
+            .await;
+            // Let the nameserver read the packet, so the socket buffer does not drop it.
+            tokio::task::yield_now().await;
+            peak = peak.max(metrics.num_alive_tasks());
+        }
+        peak
+    }
+
+    async fn send_dns_request(&self, query: &str, test_type: DnsTestType) -> Option<DnsResponse> {
+        self.send_dns_request_no_wait(query, test_type).await;
+
+        let mut sending_buffer = vec![0u8; MAX_PACKET];
+        let mut receiving_buffer = vec![0u8; MAX_PACKET];
 
         let result = timeout(
             RESPONSE_TIMEOUT,
@@ -646,26 +669,50 @@ fn build_upstream_dns_response(query_bytes: &[u8], answer_ip: Ipv4Addr) -> Vec<u
     buf
 }
 
-// Helper for stub upstream resolver
-async fn spawn_upstream_dns_stub(behavior: UpstreamStubBehavior) -> (SocketAddr, JoinHandle<()>) {
+async fn nameserver_with_stub(behavior: UpstreamStubBehavior) -> Arc<RwLock<LocalNameServer>> {
+    let stub_addr = spawn_upstream_dns_stub(behavior).await;
+
+    let nameserver = LocalNameServer::new(&[], USE_RAW_FORWARDER)
+        .await
+        .expect("Failed to create a LocalNameServer");
+    nameserver
+        .forward_to_addrs(&[stub_addr])
+        .await
+        .expect("Failed to set stub upstream");
+    nameserver
+}
+
+fn is_flood_query(query_bytes: &[u8]) -> bool {
+    dns_parser::Packet::parse(query_bytes)
+        .expect("Failed to parse incoming query")
+        .questions[0]
+        .qname
+        .to_string()
+        .starts_with("flood")
+}
+
+async fn spawn_upstream_dns_stub(behavior: UpstreamStubBehavior) -> SocketAddr {
     let socket = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("Failed to bind stub socket");
     let addr = socket.local_addr().unwrap();
 
-    let handle = tokio::spawn(async move {
-        let mut buf = vec![0u8; 4096];
-        let (n, src) = socket.recv_from(&mut buf).await.unwrap();
-        match behavior {
-            UpstreamStubBehavior::Reply(answer_ip) => {
-                let response = build_upstream_dns_response(&buf[..n], answer_ip);
-                socket.send_to(&response, src).await.unwrap();
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; MAX_PACKET];
+        loop {
+            let (n, src) = socket.recv_from(&mut buf).await.unwrap();
+            let query = &buf[..n];
+            match behavior {
+                UpstreamStubBehavior::Reply(answer_ip) if !is_flood_query(query) => {
+                    let response = build_upstream_dns_response(query, answer_ip);
+                    socket.send_to(&response, src).await.unwrap();
+                }
+                _ => {}
             }
-            UpstreamStubBehavior::BlackHole => {}
         }
     });
 
-    (addr, handle)
+    addr
 }
 
 macro_rules! assert_no_data {
@@ -1356,17 +1403,7 @@ async fn test_timers_updated(#[case] use_raw_forwarder: bool) {
 
 #[tokio::test]
 async fn dns_request_forward_to_stub_upstream() {
-    let expected_ip = Ipv4Addr::new(93, 184, 216, 34);
-    let (stub_addr, _stub_handle) =
-        spawn_upstream_dns_stub(UpstreamStubBehavior::Reply(expected_ip)).await;
-
-    let nameserver = LocalNameServer::new(&[], USE_RAW_FORWARDER)
-        .await
-        .expect("Failed to create a LocalNameServer");
-    nameserver
-        .forward_to_addrs(&[stub_addr])
-        .await
-        .expect("Failed to set stub upstream");
+    let nameserver = nameserver_with_stub(UpstreamStubBehavior::Reply(DUMMY_UPSTREAM_ANSWER)).await;
 
     let response = timeout(
         TEST_TIMEOUT,
@@ -1383,16 +1420,14 @@ async fn dns_request_forward_to_stub_upstream() {
     .expect("Expected some DNS response");
 
     assert!(response.no_error());
-    assert_eq!(response.a_addrs(), vec![expected_ip]);
+    assert_eq!(response.a_addrs(), vec![DUMMY_UPSTREAM_ANSWER]);
 }
 
 #[tokio::test]
 async fn dns_request_forward_fallback_to_second_stub() {
     let expected_ip = Ipv4Addr::new(10, 0, 0, 1);
-    let (blackhole_addr, _bh_handle) =
-        spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
-    let (stub_addr, _stub_handle) =
-        spawn_upstream_dns_stub(UpstreamStubBehavior::Reply(expected_ip)).await;
+    let blackhole_addr = spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
+    let stub_addr = spawn_upstream_dns_stub(UpstreamStubBehavior::Reply(expected_ip)).await;
 
     let nameserver = LocalNameServer::new(&[], USE_RAW_FORWARDER)
         .await
@@ -1425,8 +1460,7 @@ async fn dns_request_forward_fallback_to_second_stub() {
 #[case::raw(true)]
 #[tokio::test]
 async fn dns_request_forward_timeout_returns_no_response(#[case] use_raw_forwarder: bool) {
-    let (blackhole_addr, _bh_handle) =
-        spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
+    let blackhole_addr = spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
 
     let nameserver = LocalNameServer::new(&[], use_raw_forwarder)
         .await
@@ -1450,8 +1484,7 @@ async fn dns_request_forward_timeout_returns_no_response(#[case] use_raw_forward
 
 #[tokio::test]
 async fn dns_request_nord_bypasses_forwarder() {
-    let (blackhole_addr, _bh_handle) =
-        spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
+    let blackhole_addr = spawn_upstream_dns_stub(UpstreamStubBehavior::BlackHole).await;
 
     let nameserver = LocalNameServer::new(&[], USE_RAW_FORWARDER)
         .await
@@ -1530,4 +1563,76 @@ async fn dns_request_local_nord_with_hickory_forwarder() {
     .expect("Test timeout")
     .expect("Expected some DNS response");
     assert_a_records!(response, address);
+}
+
+#[tokio::test]
+async fn dns_flood_does_not_queue_unbounded_tasks() {
+    let nameserver = nameserver_with_stub(UpstreamStubBehavior::BlackHole).await;
+    let (client, _) = init_client_and_server(None, nameserver, TtlValue(60)).await;
+    client.do_handshake().await;
+
+    let tasks_before = tokio::runtime::Handle::current()
+        .metrics()
+        .num_alive_tasks();
+    let queued = client.flood().await.saturating_sub(tasks_before);
+    assert!(
+        queued <= MAX_CONCURRENT_QUERIES,
+        "{} query tasks alive after {} queries, limit is {}",
+        queued,
+        FLOOD_QUERIES,
+        MAX_CONCURRENT_QUERIES
+    );
+}
+
+#[tokio::test]
+async fn dns_flood_does_not_block_nord_queries() {
+    let mut records = Records::new();
+    let address = vec![IpAddr::V4(Ipv4Addr::new(100, 100, 100, 100))];
+    records.insert(String::from("test.nord."), address.clone());
+
+    let nameserver = nameserver_with_stub(UpstreamStubBehavior::BlackHole).await;
+    let (client, _) =
+        init_client_and_server(Some(("nord".into(), records)), nameserver, TtlValue(60)).await;
+    client.do_handshake().await;
+
+    let dns_answer = client
+        .send_dns_request("test.nord", DnsTestType::CorrectIpv4)
+        .await
+        .expect("DNS response missing");
+    assert_a_records!(dns_answer, address);
+
+    client.flood().await;
+
+    let dns_answer_while_flooding = timeout(
+        Duration::from_secs(1),
+        client.send_dns_request("test.nord", DnsTestType::CorrectIpv4),
+    )
+    .await
+    .expect("No dns answer during the flood")
+    .expect("DNS response missing");
+    assert_a_records!(dns_answer_while_flooding, address);
+}
+
+#[tokio::test]
+async fn dns_forwarding_resumes_after_flood() {
+    let nameserver = nameserver_with_stub(UpstreamStubBehavior::Reply(DUMMY_UPSTREAM_ANSWER)).await;
+    let (client, _) = init_client_and_server(None, nameserver, TtlValue(60)).await;
+    client.do_handshake().await;
+
+    let dns_answer = client
+        .send_dns_request("before.example.com", DnsTestType::CorrectIpv4)
+        .await
+        .expect("DNS response missing");
+    assert_a_records!(dns_answer, vec![DUMMY_UPSTREAM_ANSWER]);
+
+    client.flood().await;
+
+    // Flood queries hold all permits until the 2 s upstream timeout
+    sleep(Duration::from_secs(3)).await;
+
+    let dns_answer_after_flood = client
+        .send_dns_request("after.example.com", DnsTestType::CorrectIpv4)
+        .await
+        .expect("DNS response missing");
+    assert_a_records!(dns_answer_after_flood, vec![DUMMY_UPSTREAM_ANSWER]);
 }
