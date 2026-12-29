@@ -1054,8 +1054,8 @@ impl State {
     }
 }
 
-/// Transmitted bytes per iteration of extra work. Raise it to make the regression smaller.
-const INJECTED_REGRESSION_BYTES_PER_ITERATION: u64 = 1;
+/// Iterations of extra work per transmitted byte. Raise it to make the regression bigger.
+const INJECTED_REGRESSION_ITERATIONS_PER_BYTE: u64 = 5;
 
 /// DELIBERATE CPU REGRESSION - DO NOT MERGE.
 /// Used to validate flame graph analysis: on every WG stats poll, burns CPU
@@ -1063,7 +1063,7 @@ const INJECTED_REGRESSION_BYTES_PER_ITERATION: u64 = 1;
 #[inline(never)]
 fn injected_traffic_cpu_regression(tx_bytes_delta: u64) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let iterations = tx_bytes_delta / INJECTED_REGRESSION_BYTES_PER_ITERATION;
+    let iterations = tx_bytes_delta.saturating_mul(INJECTED_REGRESSION_ITERATIONS_PER_BYTE);
     for i in 0..std::hint::black_box(iterations) {
         hash ^= i;
         hash = hash.wrapping_mul(0x0100_0000_01b3);
