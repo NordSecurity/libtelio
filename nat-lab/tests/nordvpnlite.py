@@ -204,7 +204,7 @@ class Config:
 
 class NordVpnLite:
     SOCKET_CHECK_INTERVAL_S = 0.5
-    NORDVPNLITE_CMD_CHECK_INTERVAL_S = 10  # TODO (LLT-6693): revert back to 1
+    NORDVPNLITE_CMD_CHECK_INTERVAL_S = 1
     DAEMON_STOP_TIMEOUT_S = 10
     CHECK_CALL_TIMEOUT_S = 3
 
@@ -361,6 +361,9 @@ class NordVpnLite:
                 return False
             raise exc
 
+    async def block_nordvpnlite_task_loop(self) -> None:
+        await self.execute_command(["block-daemon-task-loop"])
+
     async def login(self) -> bool:
         log.info("NordVPN Lite login: storing credentials")
         try:
@@ -392,12 +395,11 @@ class NordVpnLite:
     async def get_status(self) -> str:
         try:
             status, _ = await self.execute_command(["status"])
+            if '{"busy": true}' in status:
+                return "{}"
             return status
         except ProcessExecError as exc:
             if "Daemon is not ready, ignoring" in exc.stdout:
-                raise IgnoreableError() from exc
-            # TODO: remove after LLT-6693
-            if "ClientTimeoutError" in exc.stdout:
                 raise IgnoreableError() from exc
             raise exc
 
@@ -564,34 +566,31 @@ class NordVpnLite:
         raise exc
 
     async def wait_for_vpn_connected_state(self):
-        # TODO: remove after LLT-6693
         await self.wait_for_vpn_state("connected")
 
     async def wait_for_vpn_connecting_state(self):
-        # TODO: remove after LLT-6693
         await self.wait_for_vpn_state("connecting")
 
     async def wait_for_vpn_state(self, state: str):
-        # TODO: remove after LLT-6693
-        await asyncio.sleep(self.NORDVPNLITE_CMD_CHECK_INTERVAL_S)
         while True:
             try:
                 status = json.loads(await self.get_status())
                 if status["exit_node"]:
-                    if status["exit_node"]["state"] == state:
+                    if status["exit_node"]["state"] == state and (
+                        state != "connected" or status["exit_routing"]
+                    ):
                         return
-                await asyncio.sleep(self.NORDVPNLITE_CMD_CHECK_INTERVAL_S)
             except IgnoreableError:
-                await asyncio.sleep(self.NORDVPNLITE_CMD_CHECK_INTERVAL_S)
-                continue
+                pass
+            except KeyError:
+                pass
+            await asyncio.sleep(self.NORDVPNLITE_CMD_CHECK_INTERVAL_S)
 
     async def wait_for_telio_running_status(self):
-        # TODO: remove after LLT-6693
-        await asyncio.sleep(self.NORDVPNLITE_CMD_CHECK_INTERVAL_S)
         while True:
             try:
                 status = json.loads(await self.get_status())
-                if status["telio_is_running"]:
+                if status.get("telio_is_running"):
                     return
                 await asyncio.sleep(self.NORDVPNLITE_CMD_CHECK_INTERVAL_S)
             except IgnoreableError:

@@ -532,3 +532,42 @@ async def test_nordvpnlite_pq_vpn_connection(config_provider: str) -> None:
             # connection would leave it unset.
             async with new_connection_by_tag(ConnectionTag.VM_LINUX_NLX_1) as nlx_conn:
                 await inspect_preshared_key(nlx_conn)
+
+
+async def test_nordvpnlite_no_timeout() -> None:
+    """
+    NordVPNLite should not return an error if the daemon task loop is
+    blocked
+
+    Steps:
+        1. Start nordvpnlite
+        2. Wait for nordvpnlite to be running and for all previous
+           commands to finish executing
+        3. Run a command that blocks the daemon task loop without blocking the nordvpnlite CLI frontend
+        4. Verify that nordvpnlite status doesn't throw an error
+    """
+
+    async with AsyncExitStack() as exit_stack:
+        config = NordVpnLiteConfig(
+            vpn=VPNConfig(
+                server=VPNServer(
+                    address="10.0.100.1", public_key=str(WG_SERVER["public_key"])
+                )
+            ),
+            interface=InterfaceConfig(config_provider="manual"),
+            dns=[DNS_SERVER_1_IP],
+        )
+        nordvpnlite = await NordVpnLite.new(
+            exit_stack,
+            config_data=config,
+        )
+        await nordvpnlite.request_credentials_from_core()
+        async with nordvpnlite.start():
+            await nordvpnlite.wait_for_vpn_connected_state()
+
+            await nordvpnlite.block_nordvpnlite_task_loop()
+            for _ in range(11):
+                status = await asyncio.wait_for(nordvpnlite.get_status(), 1)
+                assert (
+                    status == "{}"
+                ), "Task loop was expected to be blocked, and status command was not supposed to wait"

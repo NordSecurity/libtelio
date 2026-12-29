@@ -1,3 +1,4 @@
+import json
 import pytest
 from playwright.async_api import expect
 from tests.config import CORE_API_CREDENTIALS, STUN_SERVER, WG_SERVER, WG_SERVER_2
@@ -8,6 +9,7 @@ from tests.utils.luci.nordvpnlite_page import (
     STATUS_AUTOSTART_DISABLED,
     STATUS_NOT_RUNNING,
     STATUS_RUNNING,
+    NordVpnLiteSettingsPage,
 )
 from tests.utils.openwrt import (
     daemon_pid,
@@ -245,6 +247,145 @@ async def test_nordvpnlite_get_status_while_not_running(
         timeout=10_000
     )
     await settings.wait_for_service_status(STATUS_NOT_RUNNING)
+
+
+@pytest.mark.asyncio
+@pytest.mark.openwrt
+@pytest.mark.openwrt_ui
+@pytest.mark.parametrize("gw_tag", OPENWRT_UI_TAGS, indirect=True)
+async def test_nordvpnlite_busy_runtime_status(
+    clean_service_state, browser_page, gw_tag
+):  # pylint: disable=unused-argument
+    """Display busy status on load and refresh, then recover with fresh data."""
+    settings = NordVpnLiteSettingsPage(browser_page, luci_base_url(gw_tag))
+    await settings.login()
+
+    busy_status: dict[str, object] = {"success": True, "running": True, "busy": True}
+    normal_status = {
+        "success": True,
+        "running": True,
+        "telio_is_running": True,
+        "ip_address": "10.0.0.42",
+        "exit_node": {"state": "connected"},
+    }
+    runtime_status = busy_status
+    intercepted = {"get_runtime_status": 0, "get_service_status": 0}
+    observed_calls = []
+
+    async def mock_status_rpc(route):
+        request = route.request
+        if request.method != "POST":
+            await route.continue_()
+            return
+
+        try:
+            payload = request.post_data_json
+        except (ValueError, TypeError):
+            await route.continue_()
+            return
+
+        is_batch = isinstance(payload, list)
+        calls = payload if is_batch else [payload]
+        mocked = {}
+        remaining = []
+        for call in calls:
+            if not isinstance(call, dict):
+                remaining.append(call)
+                continue
+            params = call.get("params", [])
+            if (
+                call.get("method") == "call"
+                and isinstance(params, list)
+                and len(params) >= 3
+                and params[1] == "nordvpnlite"
+            ):
+                observed_calls.append((request.url.split("?", 1)[0], params[2]))
+                if params[2] == "get_runtime_status":
+                    intercepted["get_runtime_status"] += 1
+                    mocked[call["id"]] = runtime_status
+                    continue
+                if params[2] == "get_service_status":
+                    intercepted["get_service_status"] += 1
+                    mocked[call["id"]] = {
+                        "installed": True,
+                        "enabled": True,
+                        "running": True,
+                    }
+                    continue
+            remaining.append(call)
+
+        if not mocked:
+            await route.continue_()
+            return
+
+        responses = {}
+        if remaining:
+            forwarded = remaining if is_batch else remaining[0]
+            upstream = await route.fetch(post_data=json.dumps(forwarded))
+            upstream_payload = await upstream.json()
+            upstream_responses = upstream_payload if is_batch else [upstream_payload]
+            responses.update(
+                {response["id"]: response for response in upstream_responses}
+            )
+
+        responses.update(
+            {
+                call_id: {"jsonrpc": "2.0", "id": call_id, "result": [0, result]}
+                for call_id, result in mocked.items()
+            }
+        )
+        ordered = [responses[call["id"]] for call in calls]
+        await route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(ordered if is_batch else ordered[0]),
+        )
+
+    # LuCI may use different RPC endpoint paths, including paths below /ubus.
+    # Inspect all POSTs, forwarding unrelated requests without modification.
+    await browser_page.route("**/*", mock_status_rpc)
+    await settings.open()
+    assert (
+        intercepted["get_runtime_status"] > 0
+    ), f"Runtime status RPC was not intercepted; observed calls: {observed_calls}"
+    assert (
+        intercepted["get_service_status"] > 0
+    ), f"Service status RPC was not intercepted; observed calls: {observed_calls}"
+    busy_message = browser_page.locator("#nordvpnlite-runtime-message")
+    await expect(busy_message).to_have_text(
+        "Failed to get status; NordVPN Lite is busy. Please try again."
+    )
+    await settings.wait_for_service_status(STATUS_RUNNING)
+    await expect(settings.runtime_field("telio")).to_be_empty()
+    await expect(settings.runtime_field("ip")).to_be_empty()
+
+    await settings.get_status_button.click()
+    await expect(settings.notification("Status lookup failed")).to_be_visible()
+    await expect(settings.notification("Status loaded")).to_have_count(0)
+    await settings.wait_for_service_status(STATUS_RUNNING)
+    await expect(settings.runtime_field("telio")).to_be_empty()
+
+    runtime_status = normal_status
+    await settings.get_status_button.click()
+    await expect(busy_message).to_be_empty()
+    await expect(settings.runtime_field("telio")).to_have_text("Yes")
+    await expect(settings.runtime_field("ip")).to_have_text("10.0.0.42")
+    await expect(settings.runtime_field("state")).to_have_text("connected")
+
+    runtime_status = busy_status
+    await settings.get_status_button.click()
+    await expect(busy_message).to_contain_text("NordVPN Lite is busy")
+    await expect(settings.runtime_field("telio")).to_be_empty()
+    await expect(settings.runtime_field("ip")).to_be_empty()
+    await expect(settings.runtime_field("state")).to_be_empty()
+    await settings.wait_for_service_status(STATUS_RUNNING)
+
+    runtime_status = normal_status
+    await settings.get_status_button.click()
+    await expect(busy_message).to_be_empty()
+    await expect(settings.runtime_field("telio")).to_have_text("Yes")
+    await expect(settings.runtime_field("ip")).to_have_text("10.0.0.42")
+    await expect(settings.runtime_field("state")).to_have_text("connected")
 
 
 @pytest.mark.asyncio

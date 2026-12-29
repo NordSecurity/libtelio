@@ -1,4 +1,4 @@
-use std::net::IpAddr;
+use std::{net::IpAddr, time::Duration};
 
 use clap::Parser;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub(crate) const TIMEOUT_SEC: u64 = 60;
+pub(crate) const STATUS_CMD_TIMEOUT_MS: u64 = 500;
 const DEFAULT_CONFIG_PATH: &str = "/etc/nordvpnlite/config.json";
 
 #[derive(Parser, Debug, PartialEq)]
@@ -23,6 +24,8 @@ pub enum ClientCmd {
     GetStatus,
     #[clap(hide = true)]
     IsAlive,
+    #[clap(hide = true)]
+    BlockDaemonTaskLoop,
     #[clap(name = "stop", about = "Stop daemon execution")]
     QuitDaemon,
     #[clap(name = "reload", about = "Reload config file and restart the daemon")]
@@ -46,6 +49,8 @@ pub enum TelioTaskCmd {
     SetExitRoutes(PublicKey),
     // Break the receive loop to quit the daemon and exit gracefully
     Quit(oneshot::Sender<()>),
+    // Block the task loop, for testing concurrent commands
+    BlockDaemonTaskLoop,
 }
 
 #[derive(Parser, Debug)]
@@ -147,6 +152,7 @@ pub enum CommandResponse {
     Ok,
     StatusReport(TelioStatusReport),
     DaemonInitializing,
+    DaemonBusy { err_on_busy: bool },
     Err(String),
 }
 
@@ -175,6 +181,29 @@ where
             error!("Error receiving response: {}", e);
             Err(NordVpnLiteError::InvalidResponse(e.to_string()))
         }
+    }
+}
+
+/// Helper to handle generic responses, with a configurable timeout for
+/// how long it will wait for a response
+async fn handle_response_with_timeout<F, T>(
+    response_rx: oneshot::Receiver<T>,
+    timeout: Duration,
+    err_on_timeout: bool,
+    process_response: F,
+) -> Result<CommandResponse, NordVpnLiteError>
+where
+    F: FnOnce(T) -> Result<CommandResponse, NordVpnLiteError>,
+{
+    match tokio::time::timeout(timeout, response_rx).await {
+        Ok(Ok(response)) => process_response(response),
+        Ok(Err(e)) => {
+            error!("Error receiving response: {}", e);
+            Err(NordVpnLiteError::InvalidResponse(e.to_string()))
+        }
+        Err(_) => Ok(CommandResponse::DaemonBusy {
+            err_on_busy: err_on_timeout,
+        }),
     }
 }
 
@@ -213,17 +242,28 @@ impl CommandListener {
         match command {
             ClientCmd::GetStatus => {
                 trace!("Reporting telio status");
+                let timeout = Duration::from_millis(STATUS_CMD_TIMEOUT_MS);
                 let (response_tx, response_rx) = oneshot::channel();
                 #[allow(mpsc_blocking_send)]
-                self.telio_task_tx
-                    .send(TelioTaskCmd::GetStatus(response_tx))
-                    .await
-                    .map_err(|e| {
-                        error!("Error sending command: {}", e);
-                        NordVpnLiteError::CommandFailed(ClientCmd::GetStatus)
-                    })?;
+                let send_res = self
+                    .telio_task_tx
+                    .send_timeout(TelioTaskCmd::GetStatus(response_tx), timeout)
+                    .await;
+                if let Err(e) = send_res {
+                    use tokio::sync::mpsc::error::SendTimeoutError::*;
+                    match e {
+                        Timeout(_) => {
+                            info!("Sending status command timed out. Return busy status");
+                            return Ok(CommandResponse::DaemonBusy { err_on_busy: false });
+                        }
+                        e @ Closed(_) => {
+                            error!("Error sending command: {}", e);
+                            return Err(NordVpnLiteError::CommandFailed(ClientCmd::GetStatus));
+                        }
+                    }
+                }
                 // wait for a response from telio runner
-                handle_response(response_rx, |report| {
+                handle_response_with_timeout(response_rx, timeout, false, |report| {
                     Ok(CommandResponse::StatusReport(report))
                 })
                 .await
@@ -272,6 +312,15 @@ impl CommandListener {
                 }
             }
             ClientCmd::IsAlive => Ok(CommandResponse::Ok),
+            ClientCmd::BlockDaemonTaskLoop => {
+                trace!("Blocking daemon task loop in the background");
+                #[allow(mpsc_blocking_send)]
+                let _ = self
+                    .telio_task_tx
+                    .send(TelioTaskCmd::BlockDaemonTaskLoop)
+                    .await;
+                Ok(CommandResponse::Ok)
+            }
         }
     }
 
@@ -305,11 +354,10 @@ impl CommandListener {
                 } else {
                     // Early command handling before TelioTask is initialized
                     match &command {
-                        ClientCmd::QuitDaemon => CommandResponse::Ok,
-                        ClientCmd::IsAlive => CommandResponse::Ok,
-                        ClientCmd::GetStatus | ClientCmd::Reload => {
-                            CommandResponse::DaemonInitializing
-                        }
+                        ClientCmd::QuitDaemon | ClientCmd::IsAlive => CommandResponse::Ok,
+                        ClientCmd::GetStatus
+                        | ClientCmd::BlockDaemonTaskLoop
+                        | ClientCmd::Reload => CommandResponse::DaemonInitializing,
                     }
                 };
                 connection.respond(response.serialize()).await?;
