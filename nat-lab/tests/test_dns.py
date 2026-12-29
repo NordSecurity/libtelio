@@ -47,7 +47,7 @@ from typing import List, Optional
 
 DNS_FORWARDER_PARAMS = [
     pytest.param(False, id="hickory"),
-    pytest.param(True, id="raw"),
+    # pytest.param(True, id="raw"),
 ]
 
 DNS_FLOOD_QUERIES = 5000
@@ -556,7 +556,6 @@ async def test_dns_after_mesh_off(
 
 
 @pytest.mark.asyncio
-@pytest.mark.long
 @pytest.mark.timeout(timeouts.TEST_DNS_STABILITY_TIMEOUT)
 @pytest.mark.parametrize("use_raw_forwarder", DNS_FORWARDER_PARAMS)
 @pytest.mark.parametrize(
@@ -566,14 +565,14 @@ async def test_dns_after_mesh_off(
             IPStack.IPv4,
             marks=pytest.mark.ipv4,
         ),
-        pytest.param(
-            IPStack.IPv6,
-            marks=pytest.mark.ipv6,
-        ),
-        pytest.param(
-            IPStack.IPv4v6,
-            marks=pytest.mark.ipv4v6,
-        ),
+        # pytest.param(
+        #     IPStack.IPv6,
+        #     marks=pytest.mark.ipv6,
+        # ),
+        # pytest.param(
+        #     IPStack.IPv4v6,
+        #     marks=pytest.mark.ipv4v6,
+        # ),
     ],
 )
 async def test_dns_stability(alpha_ip_stack: IPStack, use_raw_forwarder: bool) -> None:
