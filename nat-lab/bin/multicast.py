@@ -56,6 +56,9 @@ def mdns_client(timeout: int | None, ip: str):
 
     mreq = socket.inet_aton(MDNS_IP) + socket.inet_aton(ip)
     s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+    # Send through the interface owning `ip` instead of whatever the routing
+    # table picks; on Windows that can be the wrong (non-meshnet) adapter.
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
 
     s.sendto(MDNS_REQ, (MDNS_IP, MDNS_PORT))
     while True:
@@ -75,6 +78,9 @@ def mdns_server(timeout: int | None, ip: str):
 
     mreq = socket.inet_aton(MDNS_IP) + socket.inet_aton(ip)
     s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+    # The response is multicast too, so pin its outgoing interface the same way
+    # as in mdns_client.
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
 
     print("Listening", flush=True)
     while True:
