@@ -39,7 +39,7 @@ WHITELIST_RESOLVED_IP = "123.123.123.123"
 # Must match the explicit ttl configured in nat-lab/bin/dns-server.
 WHITELIST_RESOLVED_TTL = 3600
 
-CALLBACK_INTERVAL_S = 1  # Use short interval for all tests
+CALLBACK_INTERVAL_S = 2  # Use short interval for all tests
 
 # Number of on/off cycles in the repeated enable/disable stress test
 NUM_TOGGLE_ITERATIONS = 10
