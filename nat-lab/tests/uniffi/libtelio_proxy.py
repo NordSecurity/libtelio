@@ -239,6 +239,10 @@ class LibtelioProxy:
         self._handle_remote_error(lambda r: r.generate_error(from_async))
 
     @move_to_async_thread
+    def get_memory_usage(self) -> int:
+        return self._handle_remote_error(lambda r: r.get_memory_usage())
+
+    @move_to_async_thread
     def flush_logs(self) -> None:
         self._handle_remote_error(lambda r: r.flush_logs())
 
