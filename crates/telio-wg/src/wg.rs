@@ -452,6 +452,11 @@ impl WireGuard for DynamicWg {
                 new_peer.time_since_last_handshake = old_peer.time_since_last_handshake;
                 new_peer.rx_bytes = old_peer.rx_bytes;
                 new_peer.tx_bytes = old_peer.tx_bytes;
+                new_peer.time_since_last_rx = old_peer.time_since_last_rx;
+
+                if new_peer.selected_cipher.is_none() {
+                    new_peer.selected_cipher = old_peer.selected_cipher;
+                }
             }
 
             if new_peer.persistent_keepalive_interval.is_none() {
