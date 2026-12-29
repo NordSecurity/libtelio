@@ -73,10 +73,10 @@ GENERATED_ASYNC_ERROR = ErrorSource(
     message="UnknownError: PollingPeriodZero",
     allowed_errors=[],
     calls_innermost_first=[
-        ExpectedFrame("quux", 1033, {TargetOS.Windows: 1034}),
-        ExpectedFrame("baz", 1029),
-        ExpectedFrame("bar", 1025),
-        ExpectedFrame("foo", 1021),
+        ExpectedFrame("quux", 1061, {TargetOS.Windows: 1062}),
+        ExpectedFrame("baz", 1057),
+        ExpectedFrame("bar", 1053),
+        ExpectedFrame("foo", 1049),
     ],
     file_name="device.rs",
 )

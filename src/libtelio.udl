@@ -480,7 +480,9 @@ interface Telio {
     [Throws=TelioError]
     void connect_to_exit_node_with_id(string? identifier, PublicKey public_key, sequence<IpNet>? allowed_ips, SocketAddr? endpoint);
 
-    /// Connects to the VPN exit node with post quantum tunnel
+    /// Connects to the VPN exit node with post quantum tunnel.
+    /// Re-connecting to the same server requires disconnecting first 
+    /// by calling `disconnect_from_exit_nodes()` or `disconnect_from_exit_node(PublicKey)`
     ///
     /// Routing should be set by the user accordingly.
     ///
@@ -518,6 +520,9 @@ interface Telio {
     ///
     /// This is the canonical connection method. Use [`VpnConnectionConfigBuilder`] for VPN
     /// connections or [`MeshnetConnectionConfigBuilder`] for meshnet.
+    ///
+    /// With post-quantum enabled (`force_pq()`), re-connecting to the same server requires
+    /// disconnecting first by calling `disconnect_from_exit_nodes()` or `disconnect_from_exit_node(PublicKey)`
     ///
     /// Routing should be set by the user accordingly.
     ///
@@ -810,6 +815,8 @@ interface VpnConnectionConfigBuilder {
     VpnConnectionConfigBuilder with_allowed_ips(sequence<IpNet> allowed_ips);
 
     /// Enable post-quantum key exchange for this VPN tunnel.
+    /// Re-connecting to the same server requires disconnecting first
+    /// by calling `disconnect_from_exit_nodes()` or `disconnect_from_exit_node(PublicKey)`
     [Self=ByArc]
     VpnConnectionConfigBuilder force_pq();
 
