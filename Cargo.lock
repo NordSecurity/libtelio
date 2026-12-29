@@ -2686,7 +2686,7 @@ dependencies = [
 [[package]]
 name = "neptun"
 version = "2.2.3"
-source = "git+https://github.com/NordSecurity/neptun.git?tag=v3.0.8#2a8f5bea15dfbcf789c45c18e93a8b650bf3e56f"
+source = "git+https://github.com/NordSecurity/neptun.git?branch=tomaszklak%2Fobfuscation#4718a2f0e66c9492f13126041bad4e0474f478ae"
 dependencies = [
  "aead 0.6.1",
  "base64 0.23.1",
@@ -2699,7 +2699,7 @@ dependencies = [
  "ip_network",
  "ip_network_table",
  "libc",
- "nix 0.31.4",
+ "nix 0.32.0",
  "num_cpus",
  "parking_lot 0.13.0",
  "rand_core 0.6.4",
@@ -2761,7 +2761,6 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
- "memoffset",
 ]
 
 [[package]]
@@ -4738,6 +4737,7 @@ dependencies = [
  "maplit",
  "mockall",
  "nat-detect",
+ "neptun",
  "num_cpus",
  "once_cell",
  "parking_lot 0.12.5",

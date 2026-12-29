@@ -22,6 +22,7 @@ from tests.utils.bindings import (
     FeatureSkipUnresponsivePeers,
     FeatureEndpointProvidersOptimization,
     EndpointProvider,
+    Obfuscation,
     PathType,
     TelioAdapterType,
     NodeState,
@@ -52,7 +53,11 @@ def _generate_setup_parameters(
     clients: List[Tuple[ConnectionTag, List[EndpointProvider]]],
 ) -> List[SetupParameters]:
     def features(providers: list[EndpointProvider]) -> Features:
-        features = default_features(enable_direct=True, enable_nurse=True)
+        features = default_features(
+            enable_direct=True,
+            enable_nurse=True,
+            obfuscation=Obfuscation.HEADER_MASK,
+        )
         assert features.direct
         features.direct.providers = providers
         features.wireguard.persistent_keepalive.direct = 10

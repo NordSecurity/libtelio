@@ -13,6 +13,7 @@ from tests.utils.bindings import (
     FeaturePolling,
     LinkState,
     NodeState,
+    Obfuscation,
     PathType,
     RelayState,
     TelioAdapterType,
@@ -54,6 +55,7 @@ def long_persistent_keepalive_periods() -> FeatureWireguard:
         skt_buffer_size=None,
         inter_thread_channel_size=None,
         max_inter_thread_batched_pkts=None,
+        obfuscation=Obfuscation.OFF,
     )
 
 

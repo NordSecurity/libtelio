@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use futures::{future::pending, FutureExt};
 use ipnet::{AddrParseError, IpNet};
+use neptun::noise::obfuscation::Obfuscation;
 use slog::{o, Drain, Logger, Never};
 use std::{
     collections::HashMap,
@@ -140,6 +141,8 @@ pub struct Config {
     pub inter_thread_channel_size: Option<u32>,
     /// Configurable socket buffer size, if None doesn't modify default OS set values
     pub max_inter_thread_batched_pkts: Option<u32>,
+    /// Obfuscation of the WireGuard traffic, used only by NepTUN
+    pub obfuscation: Obfuscation,
 }
 
 /// Events and analytics transmission channels
@@ -269,6 +272,7 @@ impl DynamicWg {
     ///             skt_buffer_size: None,
     ///             inter_thread_channel_size: None,
     ///             max_inter_thread_batched_pkts: None,
+    ///             obfuscation: Default::default(),
     ///         },
     ///         None,
     ///         Duration::from_millis(1000),
@@ -550,6 +554,7 @@ impl Config {
             skt_buffer_size: self.skt_buffer_size,
             inter_thread_channel_size: self.inter_thread_channel_size,
             max_inter_thread_batched_pkts: self.max_inter_thread_batched_pkts,
+            obfuscation: self.obfuscation,
         })
     }
 }
@@ -1175,6 +1180,7 @@ pub mod tests {
                 skt_buffer_size: None,
                 inter_thread_channel_size: None,
                 max_inter_thread_batched_pkts: None,
+                obfuscation: Obfuscation::Off,
             })
         }
     }

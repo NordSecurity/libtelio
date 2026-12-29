@@ -26,6 +26,7 @@ def default_features(
     custom_skt_buffer_size: Optional[int] = None,
     custom_inter_thread_channel_size: Optional[int] = None,
     custom_max_inter_thread_batched_pkts: Optional[int] = None,
+    obfuscation: Obfuscation = Obfuscation.OFF,
     enable_error_notification_service: bool = False,
 ) -> Features:
     features_builder = FeaturesDefaultsBuilder()
@@ -59,6 +60,8 @@ def default_features(
         features_builder = features_builder.set_max_inter_thread_batched_pkts(
             custom_max_inter_thread_batched_pkts
         )
+    if obfuscation != Obfuscation.OFF:
+        features_builder = features_builder.set_obfuscation(obfuscation)
     if enable_error_notification_service:
         features_builder = features_builder.enable_error_notification_service()
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use telio_model::features::{FeatureDerp, FeatureLana, FeatureValidateKeys, Features};
+use telio_model::features::{FeatureDerp, FeatureLana, FeatureValidateKeys, Features, Obfuscation};
 
 pub struct FeaturesDefaultsBuilder {
     config: Mutex<Features>,
@@ -138,6 +138,11 @@ impl FeaturesDefaultsBuilder {
     ) -> Arc<Self> {
         self.config.lock().wireguard.max_inter_thread_batched_pkts =
             Some(max_inter_thread_batched_pkts);
+        self
+    }
+
+    pub fn set_obfuscation(self: Arc<Self>, obfuscation: Obfuscation) -> Arc<Self> {
+        self.config.lock().wireguard.obfuscation = obfuscation;
         self
     }
 

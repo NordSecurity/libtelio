@@ -19,7 +19,12 @@ from tests.helpers import (
     string_to_compressed_ipv6,
 )
 from tests.libtelio_client.client import Client
-from tests.utils.bindings import default_features, FeatureDns, TelioAdapterType
+from tests.utils.bindings import (
+    default_features,
+    FeatureDns,
+    Obfuscation,
+    TelioAdapterType,
+)
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection.connection import Connection
 from tests.utils.connection_tracker import (
@@ -163,7 +168,9 @@ async def test_dns(
         dns_server_address_beta = (
             LIBTELIO_DNS_IPV4 if beta_ip_stack == IPStack.IPv4 else LIBTELIO_DNS_IPV6
         )
-        alpha_setup_params.features = _dns_features(use_raw_forwarder)
+        alpha_setup_params.features = _dns_features(
+            use_raw_forwarder, obfuscation=Obfuscation.HEADER_MASK
+        )
         env = await setup_mesh_nodes(
             exit_stack,
             [
@@ -174,7 +181,9 @@ async def test_dns(
                         ConnectionTag.DOCKER_CONE_CLIENT_2,
                         derp_1_limits=(1, 1),
                     ),
-                    features=_dns_features(use_raw_forwarder),
+                    features=_dns_features(
+                        use_raw_forwarder, obfuscation=Obfuscation.HEADER_MASK
+                    ),
                 ),
             ],
         )
@@ -581,7 +590,9 @@ async def test_dns_stability(alpha_ip_stack: IPStack, use_raw_forwarder: bool) -
                         ConnectionTag.DOCKER_CONE_CLIENT_1,
                         derp_1_limits=(1, 1),
                     ),
-                    features=_dns_features(use_raw_forwarder),
+                    features=_dns_features(
+                        use_raw_forwarder, obfuscation=Obfuscation.HEADER_MASK
+                    ),
                 ),
                 SetupParameters(
                     connection_tag=ConnectionTag.DOCKER_CONE_CLIENT_2,
@@ -590,7 +601,9 @@ async def test_dns_stability(alpha_ip_stack: IPStack, use_raw_forwarder: bool) -
                         ConnectionTag.DOCKER_CONE_CLIENT_2,
                         derp_1_limits=(1, 1),
                     ),
-                    features=_dns_features(use_raw_forwarder),
+                    features=_dns_features(
+                        use_raw_forwarder, obfuscation=Obfuscation.HEADER_MASK
+                    ),
                 ),
             ],
         )

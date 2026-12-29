@@ -39,6 +39,7 @@ telio-dns.workspace = true
 telio-network-monitors.workspace = true
 telio-firewall = { workspace = true, optional = true }
 telio-lana.workspace = true
+neptun.workspace = true
 telio-model.workspace = true
 telio-nurse.workspace = true
 telio-proto.workspace = true
