@@ -2,7 +2,7 @@ import asyncio
 import pytest
 from contextlib import AsyncExitStack
 from tests import config
-from tests.utils.connection import Connection, TargetOS, ConnectionTag
+from tests.utils.connection import Connection, ConnectionTag, TargetOS
 from tests.utils.connection_util import new_connection_by_tag
 from tests.utils.process import ProcessExecError
 

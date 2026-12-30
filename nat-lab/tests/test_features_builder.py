@@ -1,9 +1,9 @@
 from tests.uniffi import (
     FeatureFirewall,
     FeaturesDefaultsBuilder,
-    deserialize_feature_config,
     FirewallBlacklistTuple,
     IpProtocol,
+    deserialize_feature_config,
 )
 
 

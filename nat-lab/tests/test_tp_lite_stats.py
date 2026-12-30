@@ -1,15 +1,15 @@
 import asyncio
 import pytest
 from tests import config
-from tests.helpers import SetupParameters, Environment, Connection
+from tests.helpers import Connection, Environment, SetupParameters
 from tests.helpers_vpn import connect_vpn
 from tests.utils import asyncio_util
 from tests.utils.bindings import (
-    default_features,
+    DnsRedirect,
+    FeatureFirewall,
     TelioAdapterType,
     TpLiteStatsOptions,
-    FeatureFirewall,
-    DnsRedirect,
+    default_features,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.dns import query_dns, query_dns_port

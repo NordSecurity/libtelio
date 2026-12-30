@@ -3,20 +3,20 @@ import pytest
 import re
 from enum import Enum
 from tests import config
-from tests.helpers import SetupParameters, Environment
+from tests.helpers import Environment, SetupParameters
 from tests.utils import asyncio_util
 from tests.utils.bindings import (
-    ErrorEvent,
     ErrorCode,
+    ErrorEvent,
     ErrorLevel,
     StartConfig,
     TelioAdapterType,
     default_features,
 )
-from tests.utils.connection import TargetOS, ConnectionTag
+from tests.utils.connection import ConnectionTag, TargetOS
 from tests.utils.connection_util import (
-    generate_connection_tracker_config,
     ConnectionManager,
+    generate_connection_tracker_config,
 )
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError

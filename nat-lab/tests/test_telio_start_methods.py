@@ -1,14 +1,14 @@
 import asyncio
 import pytest
-from contextlib import asynccontextmanager, AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from tests.helpers import SetupParameters, ping_between_all_nodes, setup_mesh_nodes
 from tests.mesh_api import API
 from tests.utils.bindings import (
-    default_features,
-    features_with_endpoint_providers,
     EndpointProvider,
     StartConfig,
     TelioAdapterType,
+    default_features,
+    features_with_endpoint_providers,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import get_libtelio_binary_path

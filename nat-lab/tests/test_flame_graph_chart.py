@@ -1,6 +1,6 @@
 import pytest
 from tests import config
-from tests.helpers import SetupParameters, Environment
+from tests.helpers import Environment, SetupParameters
 from tests.helpers_vpn import VpnConfig
 from tests.utils.bindings import TelioAdapterType
 from tests.utils.connection import ConnectionTag

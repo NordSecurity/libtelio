@@ -1,6 +1,6 @@
 import asyncio
 import pytest
-from tests.helpers import SetupParameters, Environment
+from tests.helpers import Environment, SetupParameters
 from tests.utils import asyncio_util
 from tests.utils.bindings import NodeState, RelayState, TelioAdapterType
 from tests.utils.connection import ConnectionTag

@@ -6,29 +6,29 @@ from tests import config
 from tests.helpers import (
     SetupParameters,
     setup_api,
-    setup_environment,
     setup_connections,
+    setup_environment,
 )
 from tests.helpers_ens import (
-    get_grpc_tls_fingerprint_from_server,
-    get_grpc_tls_root_certificate_from_server,
-    get_grpc_tls_root_certificate,
-    get_grpc_tls_fingerprint,
-    generate_incorrect_certificate,
-    trigger_connection_error,
-    set_vpn_server_private_key,
     ens_maintenance,
+    generate_incorrect_certificate,
+    get_grpc_tls_fingerprint,
+    get_grpc_tls_fingerprint_from_server,
+    get_grpc_tls_root_certificate,
+    get_grpc_tls_root_certificate_from_server,
+    set_vpn_server_private_key,
+    trigger_connection_error,
 )
-from tests.helpers_fakefm import stop_service, start_service, FakeFmClient
-from tests.helpers_vpn import connect_vpn, VpnConfig
+from tests.helpers_fakefm import FakeFmClient, start_service, stop_service
+from tests.helpers_vpn import VpnConfig, connect_vpn
 from tests.utils import stun
 from tests.utils.bindings import (
-    default_features,
-    PathType,
     NodeState,
+    PathType,
     RelayState,
     TelioAdapterType,
     VpnConnectionError,
+    default_features,
     generate_secret_key,
 )
 from tests.utils.connection import ConnectionTag

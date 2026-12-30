@@ -3,14 +3,14 @@ import shlex
 import tests.utils.vm.mac_vm_util as utils_mac
 import tests.utils.vm.openwrt_vm_util as utils_openwrt
 import tests.utils.vm.windows_vm_util as utils_win
-from .connection import Connection, TargetOS, ConnectionTag, setup_ephemeral_ports
+from .connection import Connection, ConnectionTag, TargetOS, setup_ephemeral_ports
 from contextlib import asynccontextmanager
-from logging import INFO, DEBUG
+from logging import DEBUG, INFO
 from tests.utils import cmd_exe_escape
 from tests.utils.connection.docker_connection import DOCKER_VM_MAP
 from tests.utils.logger import log
 from tests.utils.process import Process, SshProcess
-from typing import List, AsyncIterator
+from typing import AsyncIterator, List
 from uuid import uuid4
 
 CONNECT_TIMEOUT_S = 30

@@ -2,22 +2,22 @@ import asyncio
 import pytest
 from tests import config
 from tests.helpers import SetupParameters
-from tests.helpers_vpn import connect_vpn, VpnConfig
+from tests.helpers_vpn import VpnConfig, connect_vpn
 from tests.uniffi import FeatureFirewall, FirewallBlacklistTuple, IpProtocol
-from tests.utils import testing, stun
+from tests.utils import stun, testing
 from tests.utils.bindings import (
-    default_features,
     Features,
     TelioAdapterType,
-    generate_secret_key,
+    default_features,
     generate_public_key,
+    generate_secret_key,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_tracker import (
     ConnectionTracker,
-    TCPStateSequence as ConnTrackerTCPStateSequence,
     FiveTuple,
     TcpState,
+    TCPStateSequence as ConnTrackerTCPStateSequence,
 )
 from tests.utils.connection_util import generate_connection_tracker_config
 from tests.utils.netcat import NetCatClient

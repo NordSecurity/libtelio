@@ -10,7 +10,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process
 from tests.utils.process.process import ProcessExecError
-from typing import AsyncIterator, Any, Dict
+from typing import Any, AsyncIterator, Dict
 
 
 @dataclass(frozen=True)

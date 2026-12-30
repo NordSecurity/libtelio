@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager
 from enum import Enum, auto
-from ipaddress import ip_address, IPv4Address
+from ipaddress import IPv4Address, ip_address
 from typing import AsyncIterator, List, Optional
 
 # fmt: off

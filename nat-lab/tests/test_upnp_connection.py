@@ -2,21 +2,21 @@ import asyncio
 import pytest
 import re
 from contextlib import AsyncExitStack
-from tests.helpers import SetupParameters, setup_mesh_nodes, setup_environment
+from tests.helpers import SetupParameters, setup_environment, setup_mesh_nodes
 from tests.utils.asyncio_util import run_async_context, run_async_contexts
 from tests.utils.bindings import (
-    features_with_endpoint_providers,
     EndpointProvider,
-    PathType,
     NodeState,
-    TelioAdapterType,
+    PathType,
     RelayState,
+    TelioAdapterType,
+    features_with_endpoint_providers,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.logger import log
 from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
-from tests.utils.router import new_router, IPStack
+from tests.utils.router import IPStack, new_router
 
 
 async def execute_upnpc_with_retry(connection, timeout=10.0):

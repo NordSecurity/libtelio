@@ -9,23 +9,23 @@ from tests import config, timeouts
 from tests.config import DERP_SERVERS
 from tests.helpers import (
     Environment,
+    SetupParameters,
     ping_between_all_nodes,
     setup_mesh_nodes,
-    SetupParameters,
 )
 from tests.mesh_api import Node
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.bindings import (
-    Features,
-    default_features,
-    FeatureLana,
-    FeatureSkipUnresponsivePeers,
-    FeatureEndpointProvidersOptimization,
     EndpointProvider,
-    PathType,
-    TelioAdapterType,
+    FeatureEndpointProvidersOptimization,
+    FeatureLana,
+    Features,
+    FeatureSkipUnresponsivePeers,
     NodeState,
+    PathType,
     RelayState,
+    TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.logger import log

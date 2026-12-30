@@ -6,7 +6,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process
 from tests.utils.python import get_python_binary
-from typing import Optional, AsyncIterator
+from typing import AsyncIterator, Optional
 
 
 class NetCatError(Exception):

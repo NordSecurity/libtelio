@@ -7,10 +7,10 @@ import time
 import uuid
 from ipaddress import ip_address
 from tests.config import DERP_SERVERS, LIBTELIO_IPV6_WG_SUBNET, WG_SERVERS
-from tests.utils.bindings import Config, Server, Peer, PeerBase
+from tests.utils.bindings import Config, Peer, PeerBase, Server
 from tests.utils.logger import log
-from tests.utils.router import IPStack, IPProto, get_ip_address_type
-from typing import Dict, Any, List, Tuple, Optional
+from tests.utils.router import IPProto, IPStack, get_ip_address_type
+from typing import Any, Dict, List, Optional, Tuple
 
 if platform.machine() != "x86_64":
     import tests.pure_wg as Key

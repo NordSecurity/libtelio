@@ -5,8 +5,8 @@ import pytest
 import tests.uniffi.telio_bindings as libtelio
 from tests.uniffi.serialization import init_serialization
 from tests.uniffi.telio_bindings import (
-    VpnConnectionConfigBuilder,
     MeshnetConnectionConfigBuilder,
+    VpnConnectionConfigBuilder,
 )
 
 # Call directly so tests run without Docker / TELIO_BIN_PROFILE.

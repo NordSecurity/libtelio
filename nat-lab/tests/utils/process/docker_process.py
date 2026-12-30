@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.logger import log
 from tests.utils.moose import MOOSE_LOGS_DIR
-from typing import List, Optional, AsyncIterator
+from typing import AsyncIterator, List, Optional
 
 _PROCESS_START_TIMEOUT = 10.0  # seconds to wait for exec PID to appear
 

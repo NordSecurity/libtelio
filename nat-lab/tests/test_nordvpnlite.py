@@ -13,15 +13,15 @@ from tests.config import (
 )
 from tests.helpers import setup_connections
 from tests.nordvpnlite import (
-    Config,
-    NordVpnLite,
-    ConfigPresetName,
     CONFIG_PRESETS,
+    Config,
+    ConfigPresetName,
     InterfaceConfig,
+    NordVpnLite,
     NordVpnLiteConfig,
+    Paths,
     VPNConfig,
     VPNServer,
-    Paths,
 )
 from tests.test_pq import inspect_preshared_key
 from tests.utils import stun

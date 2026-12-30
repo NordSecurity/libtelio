@@ -1,5 +1,5 @@
 from tests.utils.bindings import DnsRedirect, TpLiteStatsOptions
-from typing import List, TYPE_CHECKING
+from typing import TYPE_CHECKING, List
 
 if TYPE_CHECKING:
     from tests.libtelio_client.client import Client

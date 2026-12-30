@@ -1,6 +1,6 @@
 import asyncio
 import random
-from .router import Router, IPProto, IPStack
+from .router import IPProto, IPStack, Router
 from contextlib import asynccontextmanager
 from tests.config import LIBTELIO_IPV6_WG_SUBNET
 from tests.utils.command_grepper import CommandGrepper

@@ -4,19 +4,19 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from tests import config
 from tests.config import LAN_ADDR_MAP, LAN_ADDR_MAP_V6
-from tests.utils.connection import Connection, TargetOS, ConnectionTag
+from tests.utils.connection import Connection, ConnectionTag, TargetOS
 from tests.utils.connection.adb_connection import AdbConnection
 from tests.utils.connection.docker_connection import (
-    DockerConnection,
     DOCKER_GW_MAP,
     DOCKER_SERVICE_IDS,
+    DockerConnection,
     container_id,
 )
 from tests.utils.connection.ssh_connection import SshConnection
 from tests.utils.connection_tracker import (
-    ConnTrackerEventsValidator,
-    ConnectionTracker,
     ConnectionCountLimit,
+    ConnectionTracker,
+    ConnTrackerEventsValidator,
     FiveTuple,
 )
 from tests.utils.diagnostics import connection_diagnostics
@@ -26,12 +26,12 @@ from tests.utils.network_switcher import (
     NetworkSwitcher,
     NetworkSwitcherAndroid,
     NetworkSwitcherDocker,
-    NetworkSwitcherMac,
-    NetworkSwitcherWindows,
-    NetworkSwitcherOpenwrt,
     NetworkSwitcherLinux,
+    NetworkSwitcherMac,
+    NetworkSwitcherOpenwrt,
+    NetworkSwitcherWindows,
 )
-from typing import AsyncIterator, Tuple, Optional, List, Union
+from typing import AsyncIterator, List, Optional, Tuple, Union
 
 IS_VM_RUNNING_PING_TIMEOUT = 3.0
 
@@ -381,6 +381,7 @@ async def remove_traffic_control_rules(connection):
             ],
             quiet=True,
         ).execute()
+    # ruff: disable[E722]
     except:
         pass
 

@@ -1,14 +1,14 @@
-from .connection import Connection, TargetOS, ConnectionTag, setup_ephemeral_ports
+from .connection import Connection, ConnectionTag, TargetOS, setup_ephemeral_ports
 from aiodocker import Docker
 from aiodocker.containers import DockerContainer
 from asyncio import to_thread
 from contextlib import asynccontextmanager
 from logging import DEBUG, INFO
-from subprocess import run, DEVNULL
+from subprocess import DEVNULL, run
 from tests.config import LINUX_INTERFACE_NAME
 from tests.utils.logger import log
-from tests.utils.process import Process, DockerProcess, ProcessExecError
-from typing import List, Type, Dict, AsyncIterator
+from tests.utils.process import DockerProcess, Process, ProcessExecError
+from typing import AsyncIterator, Dict, List, Type
 from typing_extensions import Self
 from uuid import uuid4
 

@@ -1,7 +1,7 @@
 import pytest
 import re
-from tests.helpers import SetupParameters, Environment
-from tests.utils.bindings import default_features, TelioAdapterType
+from tests.helpers import Environment, SetupParameters
+from tests.utils.bindings import TelioAdapterType, default_features
 from tests.utils.connection import ConnectionTag
 
 

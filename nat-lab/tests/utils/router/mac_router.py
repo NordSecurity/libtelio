@@ -1,4 +1,4 @@
-from .router import Router, IPStack, IPProto
+from .router import IPProto, IPStack, Router
 from contextlib import asynccontextmanager
 from tests.config import LIBTELIO_IPV6_WG_SUBNET
 from tests.utils.connection import Connection

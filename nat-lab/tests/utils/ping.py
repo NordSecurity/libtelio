@@ -6,7 +6,7 @@ from ipaddress import ip_address
 from tests.utils import testing
 from tests.utils.connection import Connection, TargetOS
 from tests.utils.process import Process
-from tests.utils.router import IPProto, REG_IPV6ADDR, get_ip_address_type
+from tests.utils.router import REG_IPV6ADDR, IPProto, get_ip_address_type
 from typing import AsyncIterator, Optional
 
 # This utility uses the standard OS provided `ping` binaries.

@@ -1,6 +1,6 @@
 import os
 import platform
-from tests.utils.bindings import Server, RelayState
+from tests.utils.bindings import RelayState, Server
 from tests.utils.connection import ConnectionTag
 from typing import Dict, Union
 

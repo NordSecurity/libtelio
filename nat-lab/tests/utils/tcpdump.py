@@ -3,7 +3,7 @@ import os
 import secrets
 import subprocess
 from asyncio import Event, wait_for
-from contextlib import asynccontextmanager, AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from tests.config import ANDROID_DEVICE_TMP
@@ -449,10 +449,10 @@ def _bare_ip_ethertype(raw: bytes) -> Optional[int]:
 def _merge_windows_pcaps_sync(segment_paths: list[str], out_path: str) -> None:
     # scapy is only needed on the Windows capture path; import lazily.
     from scapy.all import (  # pylint: disable=import-outside-toplevel
+        TCP,
         Ether,
         PcapReader,
         PcapWriter,
-        TCP,
     )
 
     synthetic_l2 = b"\x00" * 12  # zeroed dst+src MAC for wrapped bare-IP packets

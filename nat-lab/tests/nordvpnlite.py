@@ -5,15 +5,15 @@ import os
 import re
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 from tests.config import (
+    CORE_API_CA_CERTIFICATE_PATH,
     CORE_API_CREDENTIALS,
+    CORE_API_URL,
     LIBTELIO_BINARY_PATH_DOCKER,
     LIBTELIO_LOCAL_IP,
-    CORE_API_URL,
-    CORE_API_CA_CERTIFICATE_PATH,
     WG_SERVER,
     WG_SERVERS,
 )

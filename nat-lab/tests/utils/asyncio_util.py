@@ -1,4 +1,4 @@
-from asyncio import Task, Future, ensure_future, CancelledError
+from asyncio import CancelledError, Future, Task, ensure_future
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Coroutine, List, Union
 

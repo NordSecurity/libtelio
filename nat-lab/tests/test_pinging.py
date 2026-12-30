@@ -1,16 +1,16 @@
 import asyncio
 import pytest
 from contextlib import AsyncExitStack
-from tests.helpers import SetupParameters, Environment, connectivity_stack
+from tests.helpers import Environment, SetupParameters, connectivity_stack
 from tests.utils.bindings import (
-    Features,
-    default_features,
-    FeatureQoS,
     EndpointProvider,
-    RttType,
-    PathType,
-    TelioAdapterType,
+    FeatureQoS,
+    Features,
     NodeState,
+    PathType,
+    RttType,
+    TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_tracker import ConnectionTracker

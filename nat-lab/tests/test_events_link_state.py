@@ -2,20 +2,20 @@ import asyncio
 import pytest
 from contextlib import AsyncExitStack
 from tests import config
-from tests.helpers import SetupParameters, setup_mesh_nodes, setup_environment
+from tests.helpers import SetupParameters, setup_environment, setup_mesh_nodes
 from tests.utils import stun
 from tests.utils.bindings import (
-    default_features,
     EndpointProvider,
     FeatureLinkDetection,
-    FeatureWireguard,
     FeaturePersistentKeepalive,
     FeaturePolling,
+    FeatureWireguard,
     LinkState,
     NodeState,
     PathType,
     RelayState,
     TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag, TargetOS
 from tests.utils.connection_util import (

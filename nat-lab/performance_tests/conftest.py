@@ -5,8 +5,8 @@ import pytest
 import shutil
 import subprocess
 from tests.conftest_helpers.pretest import (
-    copy_vm_binaries_if_needed,
     WindowsLeftoverGuard,
+    copy_vm_binaries_if_needed,
 )
 from tests.conftest_helpers.setup_checks import get_session_vm_marks
 from tests.helpers import SetupParameters

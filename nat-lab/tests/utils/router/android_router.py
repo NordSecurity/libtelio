@@ -1,9 +1,9 @@
 import re
 from .linux_router import (
-    LinuxRouter,
-    ROUTING_TABLE_ID,
     FWMARK_VALUE,
+    ROUTING_TABLE_ID,
     VPN_TABLE_V4_NETWORKS,
+    LinuxRouter,
 )
 from .router import IPStack
 from tests import config

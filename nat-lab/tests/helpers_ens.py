@@ -6,7 +6,7 @@ from cryptography.hazmat.primitives import serialization
 from tests.helpers import request_json
 from tests.helpers_fakefm import wait_for_service_active
 from tests.utils.connection import Connection
-from typing import List, Any, Dict
+from typing import Any, Dict, List
 
 CERT_PATH = "/etc/ca-certificates/server-cert.pem.test"
 ENS_INFO_PORT = "6969"

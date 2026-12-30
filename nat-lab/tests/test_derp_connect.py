@@ -3,9 +3,9 @@ import os
 import pytest
 from contextlib import AsyncExitStack, asynccontextmanager
 from copy import deepcopy
-from tests.config import DERP_PRIMARY, DERP_SECONDARY, DERP_TERTIARY, DERP_SERVERS
+from tests.config import DERP_PRIMARY, DERP_SECONDARY, DERP_SERVERS, DERP_TERTIARY
 from tests.helpers import SetupParameters, setup_mesh_nodes
-from tests.utils.bindings import RelayState, FeatureDerp, default_features
+from tests.utils.bindings import FeatureDerp, RelayState, default_features
 from tests.utils.connection import ConnectionTag
 from tests.utils.ping import ping
 from typing import List

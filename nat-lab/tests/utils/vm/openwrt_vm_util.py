@@ -4,7 +4,7 @@ import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
-from tests.config import get_root_path, LAN_ADDR_MAP
+from tests.config import LAN_ADDR_MAP, get_root_path
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.process import ProcessExecError
 from typing import Optional

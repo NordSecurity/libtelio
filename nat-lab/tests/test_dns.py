@@ -7,9 +7,9 @@ from tests import config, timeouts
 from tests.config import (
     DNS_SERVER_1_IP,
     DNS_SERVER_2_IP,
+    LAN_ADDR_MAP,
     LIBTELIO_DNS_IPV4,
     LIBTELIO_DNS_IPV6,
-    LAN_ADDR_MAP,
 )
 from tests.helpers import (
     SetupParameters,
@@ -19,15 +19,15 @@ from tests.helpers import (
     string_to_compressed_ipv6,
 )
 from tests.libtelio_client.client import Client
-from tests.utils.bindings import default_features, FeatureDns, TelioAdapterType
+from tests.utils.bindings import FeatureDns, TelioAdapterType, default_features
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection.connection import Connection
 from tests.utils.connection_tracker import (
     ConntrackerEvent,
-    ConnTrackerViolation,
     ConnTrackerEventsValidator,
-    FiveTuple,
+    ConnTrackerViolation,
     EventType as ConnTrackerEventType,
+    FiveTuple,
 )
 from tests.utils.connection_util import generate_connection_tracker_config
 from tests.utils.dns import (

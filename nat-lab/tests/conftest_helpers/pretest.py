@@ -11,29 +11,29 @@ from aiodocker import Docker
 from contextlib import AsyncExitStack
 from http import HTTPStatus
 from tests.config import (
-    LAN_ADDR_MAP,
-    CORE_API_IP,
     CORE_API_CREDENTIALS,
+    CORE_API_IP,
     IPERF_BINARY_WINDOWS,
+    LAN_ADDR_MAP,
     STUN_BINARY_PATH_WINDOWS,
 )
 from tests.conftest_helpers.setup_checks import OPENWRT_VM_TAGS
 from tests.utils.connection import ConnectionTag, clear_ephemeral_setups_set
 from tests.utils.connection.adb_connection import AdbConnection
 from tests.utils.connection.ssh_connection import (
-    SshConnection,
     CONNECT_TIMEOUT_S,
     LOGIN_TIMEOUT_S,
+    SshConnection,
 )
 from tests.utils.connection_util import (
-    new_connection_raw,
     is_running,
+    new_connection_raw,
     running_container_names,
 )
 from tests.utils.logger import log, setup_log
 from tests.utils.process import ProcessExecError
 from tests.utils.router import IPStack, new_router
-from tests.utils.tcpdump import make_tcpdump, make_local_tcpdump
+from tests.utils.tcpdump import make_local_tcpdump, make_tcpdump
 
 # SSH connect and login, plus 5s for taskkill itself.
 WINDOWS_LEFTOVER_CLEANUP_TIMEOUT_S = CONNECT_TIMEOUT_S + LOGIN_TIMEOUT_S + 5

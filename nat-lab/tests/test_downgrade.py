@@ -1,15 +1,15 @@
 import asyncio
 import pytest
 from contextlib import AsyncExitStack
-from tests.helpers import setup_mesh_nodes, SetupParameters
+from tests.helpers import SetupParameters, setup_mesh_nodes
 from tests.utils.bindings import (
-    default_features,
+    EndpointProvider,
     FeatureLinkDetection,
     FeaturePersistentKeepalive,
-    EndpointProvider,
+    NodeState,
     PathType,
     TelioAdapterType,
-    NodeState,
+    default_features,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.ping import ping

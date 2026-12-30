@@ -2,14 +2,14 @@ import asyncio
 import pytest
 from tests import config, timeouts
 from tests.helpers import SetupParameters
-from tests.utils import stun, asyncio_util
+from tests.utils import asyncio_util, stun
 from tests.utils.bindings import (
-    features_with_endpoint_providers,
     EndpointProvider,
-    TelioAdapterType,
+    NodeState,
     PathType,
     RelayState,
-    NodeState,
+    TelioAdapterType,
+    features_with_endpoint_providers,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import generate_connection_tracker_config

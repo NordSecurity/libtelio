@@ -1,10 +1,10 @@
 import asyncssh
 import os
 from tests.config import (
-    WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY,
-    get_root_path,
     LIBTELIO_BINARY_PATH_WINDOWS_VM,
     UNIFFI_PATH_WINDOWS_VM,
+    WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY,
+    get_root_path,
 )
 from tests.utils.connection import Connection
 from tests.utils.logger import log

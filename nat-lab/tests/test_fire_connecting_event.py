@@ -1,7 +1,7 @@
 import asyncio
 import pytest
 from tests import timeouts
-from tests.helpers import SetupParameters, Environment
+from tests.helpers import Environment, SetupParameters
 from tests.utils.bindings import NodeState, TelioAdapterType
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import generate_connection_tracker_config

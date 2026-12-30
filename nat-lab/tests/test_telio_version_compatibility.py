@@ -8,14 +8,14 @@ from tests.libtelio_client import Client
 from tests.mesh_api import API
 from tests.utils import testing
 from tests.utils.bindings import (
-    features_with_endpoint_providers,
-    EndpointProvider,
     Config,
+    EndpointProvider,
+    NodeState,
     Peer,
+    RelayState,
     Server,
     TelioAdapterType,
-    RelayState,
-    NodeState,
+    features_with_endpoint_providers,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import (
@@ -26,7 +26,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.ping import ping
 from tests.utils.router import IPProto, IPStack, new_router
-from typing import Any, List, Dict
+from typing import Any, Dict, List
 
 STUN_PROVIDER = [EndpointProvider.STUN]
 

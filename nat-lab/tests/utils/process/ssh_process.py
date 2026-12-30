@@ -5,7 +5,7 @@ from .process import Process, ProcessExecError, StreamCallback
 from contextlib import asynccontextmanager
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.logger import log
-from typing import List, Optional, Callable, AsyncIterator
+from typing import AsyncIterator, Callable, List, Optional
 
 # asyncssh reports signal-terminated processes with negative signal numbers
 _RETURNCODE_SIGKILL = -9  # SIGKILL

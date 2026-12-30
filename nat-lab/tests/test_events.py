@@ -5,23 +5,23 @@ from deepdiff import DeepDiff
 from tests import config, timeouts
 from tests.helpers import (
     SetupParameters,
+    setup_api,
     setup_environment,
     setup_mesh_nodes,
-    setup_api,
 )
 from tests.libtelio_client import Client
 from tests.mesh_api import API
 from tests.utils import stun
 from tests.utils.bindings import (
-    features_with_endpoint_providers,
-    default_features,
     EndpointProvider,
-    PathType,
-    TelioNode,
     NodeState,
+    PathType,
     RelayState,
-    telio_node,
     TelioAdapterType,
+    TelioNode,
+    default_features,
+    features_with_endpoint_providers,
+    telio_node,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import (
@@ -29,7 +29,7 @@ from tests.utils.connection_util import (
     new_connection_with_conn_tracker,
 )
 from tests.utils.ping import ping
-from tests.utils.router import get_ip_address_type, IPProto, IPStack
+from tests.utils.router import IPProto, IPStack, get_ip_address_type
 from typing import List, Optional
 
 

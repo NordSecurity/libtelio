@@ -1,6 +1,6 @@
 import asyncio
 import re
-from .network_switcher import NetworkSwitcher, InterfaceState
+from .network_switcher import InterfaceState, NetworkSwitcher
 from dataclasses import dataclass
 from tests import config
 from tests.utils.command_grepper import CommandGrepper

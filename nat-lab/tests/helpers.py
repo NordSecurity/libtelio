@@ -9,17 +9,17 @@ from http import HTTPStatus
 from ipaddress import AddressValueError, IPv6Address
 from itertools import product, zip_longest
 from tests.libtelio_client import Client
-from tests.mesh_api import Node, API
+from tests.mesh_api import API, Node
 from tests.utils.bindings import (
-    default_features,
-    Features,
-    Server,
     Config,
+    Features,
     LinkState,
-    RelayState,
     NodeState,
     PathType,
+    RelayState,
+    Server,
     TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_tracker import ConnTrackerEventsValidator
@@ -32,7 +32,7 @@ from tests.utils.logger import log
 from tests.utils.ping import ping
 from tests.utils.router import IPStack
 from tests.utils.tcpdump import make_tcpdump
-from typing import Any, AsyncIterator, List, Tuple, Optional, Union, Dict
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple, Union
 from uuid import UUID
 
 

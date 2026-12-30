@@ -1,10 +1,10 @@
 from tests.utils.connection_tracker import (
-    parse_input,
     ConnectionCountLimit,
-    FiveTuple,
     EventType,
+    FiveTuple,
     TcpState,
     TCPStateSequence,
+    parse_input,
 )
 
 

@@ -4,7 +4,7 @@ from contextlib import AsyncExitStack
 from tests.helpers import SetupParameters, setup_mesh_nodes
 from tests.utils.bindings import TelioAdapterType
 from tests.utils.connection import ConnectionTag
-from tests.utils.netcat import NetCatServer, NetCatClient
+from tests.utils.netcat import NetCatClient, NetCatServer
 
 TEST_STRING = "test_data"
 PORT = 12345

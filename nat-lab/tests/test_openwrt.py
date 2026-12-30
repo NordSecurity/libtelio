@@ -6,31 +6,31 @@ import re
 from contextlib import AsyncExitStack
 from pathlib import Path
 from tests.config import (
+    CORE_API_URL,
     DNS_SERVER_1_IP,
-    WG_SERVER,
-    WG_SERVER_2,
+    LAN_ADDR_MAP,
+    LIBTELIO_LOCAL_IP,
     PHOTO_ALBUM_IP,
     STUN_SERVER,
-    LAN_ADDR_MAP,
-    CORE_API_URL,
-    LIBTELIO_LOCAL_IP,
+    WG_SERVER,
+    WG_SERVER_2,
 )
 from tests.helpers import (
     print_network_state,
     wait_for_interface_state,
 )
 from tests.nordvpnlite import (
-    NordVpnLite,
+    CONFIG_PRESETS,
     Config,
     ConfigPresetName,
+    NordVpnLite,
     Paths,
-    CONFIG_PRESETS,
     VPNConfig,
     VPNServer,
 )
 from tests.utils import stun
 from tests.utils.connection import Connection, ConnectionTag
-from tests.utils.connection_util import new_connection_raw, new_connection_by_tag
+from tests.utils.connection_util import new_connection_by_tag, new_connection_raw
 from tests.utils.dns import query_dns
 from tests.utils.logger import log
 from tests.utils.openwrt import (

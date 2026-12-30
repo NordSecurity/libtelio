@@ -9,7 +9,7 @@ from tests.utils.connection.ssh_connection import SshConnection
 from tests.utils.logger import log
 from tests.utils.ping import ping
 from tests.utils.process import Process
-from typing import Optional, List, Dict, AsyncIterator
+from typing import AsyncIterator, Dict, List, Optional
 
 NEXT_CONNTRACKER_ID = 0
 

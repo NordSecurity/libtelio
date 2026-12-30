@@ -1,5 +1,5 @@
 import secrets
-from .router import Router, IPStack, IPProto, get_ip_address_type
+from .router import IPProto, IPStack, Router, get_ip_address_type
 from contextlib import asynccontextmanager
 from tests import config
 from tests.utils.connection import Connection

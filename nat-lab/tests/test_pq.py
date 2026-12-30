@@ -4,11 +4,11 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta
 from tests import config
-from tests.helpers import SetupParameters, Environment, setup_environment
+from tests.helpers import Environment, SetupParameters, setup_environment
 from tests.libtelio_client import Client
 from tests.uniffi.telio_bindings import VpnConnectionConfigBuilder
 from tests.utils import stun
-from tests.utils.bindings import TelioAdapterType, NodeState, PathType
+from tests.utils.bindings import NodeState, PathType, TelioAdapterType
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import (
     generate_connection_tracker_config,

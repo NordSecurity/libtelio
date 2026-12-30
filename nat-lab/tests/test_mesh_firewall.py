@@ -2,23 +2,23 @@ import asyncio
 import pytest
 from contextlib import AsyncExitStack
 from tests import config
-from tests.helpers import SetupParameters, setup_api, Environment
+from tests.helpers import Environment, SetupParameters, setup_api
 from tests.mesh_api import Node
-from tests.utils import testing, stun
-from tests.utils.bindings import default_features, Features, TelioAdapterType
+from tests.utils import stun, testing
+from tests.utils.bindings import Features, TelioAdapterType, default_features
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_tracker import (
-    FiveTuple,
-    TCPStateSequence,
-    TcpState,
     ConnectionTracker,
+    FiveTuple,
+    TcpState,
+    TCPStateSequence,
 )
 from tests.utils.connection_util import generate_connection_tracker_config
 from tests.utils.logger import log
-from tests.utils.netcat import NetCatServer, NetCatClient
+from tests.utils.netcat import NetCatClient, NetCatServer
 from tests.utils.ping import ping
 from tests.utils.router import IPProto, IPStack
-from typing import Tuple, Optional, Callable, Awaitable
+from typing import Awaitable, Callable, Optional, Tuple
 
 SERVER_FIN_TIMEOUT_S = 10
 

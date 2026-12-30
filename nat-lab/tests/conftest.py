@@ -8,18 +8,18 @@ import pytest
 import signal
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
-from tests.conftest_helpers.log_collection import collect_logs, collect_kernel_logs
+from tests.conftest_helpers.log_collection import collect_kernel_logs, collect_logs
 from tests.conftest_helpers.pretest import (
-    perform_pretest_cleanups,
-    copy_vm_binaries_if_needed,
-    start_tcpdump_processes,
     WindowsLeftoverGuard,
+    copy_vm_binaries_if_needed,
+    perform_pretest_cleanups,
+    start_tcpdump_processes,
 )
 from tests.conftest_helpers.setup_checks import (
-    perform_setup_checks,
-    check_gateway_connectivity,
     check_all_containers_running,
+    check_gateway_connectivity,
     get_session_vm_marks,
+    perform_setup_checks,
 )
 from tests.conftest_helpers.sharding import select_for_this_shard
 from tests.helpers import SetupParameters

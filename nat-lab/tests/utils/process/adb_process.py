@@ -1,9 +1,9 @@
 import asyncio
 import shlex
 from .docker_process import (
-    DockerProcess,
     _EXIT_CODE_SIGKILL,
     _EXIT_CODE_SIGTERM,
+    DockerProcess,
     generate_kill_id,
 )
 from .process import ProcessExecError, StreamCallback
