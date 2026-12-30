@@ -71,7 +71,6 @@ async def test_start_with_tun_and_switch_it_at_runtime(alpha_tag) -> None:
     tun_name_prefix = "utun" if alpha_tag == ConnectionTag.VM_MAC else "tun"
 
     async with AsyncExitStack() as exit_stack:
-
         env = await setup_mesh_nodes(exit_stack, setup_params)
         alpha_client, _ = env.clients
         alpha, _ = env.nodes

@@ -458,9 +458,9 @@ class CoreApiHandler(BaseHTTPRequestHandler):
         for key, values in query_params.items():
             if key.startswith("filters[") and key.endswith("]"):
                 filter_key = key[len("filters[") : -1]
-                assert (
-                    len(values) == 1
-                ), f"More than one value is passed for {filter_key}: {values}"
+                assert len(values) == 1, (
+                    f"More than one value is passed for {filter_key}: {values}"
+                )
                 filters[filter_key] = values[0]
         country_id = filters.get("country_id", 1)
         if not os.path.isfile(SERVER_PUBLIC_KEY_PATH.format(country_id=country_id)):

@@ -765,7 +765,10 @@ async def test_dns_update(alpha_ip_stack: IPStack, use_raw_forwarder: bool) -> N
         await client_alpha.enable_magic_dns([DNS_SERVER_1_IP])
 
         await query_dns(
-            connection, "google.com", ["Name:	google.com\nAddress:"], dns_server_address
+            connection,
+            "google.com",
+            ["Name:	google.com\nAddress:"],
+            dns_server_address,
         )
 
 
@@ -775,7 +778,6 @@ async def test_dns_duplicate_requests_on_multiple_forward_servers(
     use_raw_forwarder: bool,
 ) -> None:
     async with AsyncExitStack() as exit_stack:
-
         # Define conntracker validator which allows exactly one connection to either
         # FIRST or SECOND dns servers.
         class SingleConnectionToAnyNatlabDNS(ConnTrackerEventsValidator):
@@ -1109,7 +1111,6 @@ async def test_dns_wildcarded_records() -> None:
 @pytest.mark.asyncio
 async def test_dns_ttl_value() -> None:
     async with AsyncExitStack() as exit_stack:
-
         EXPECTED_TTL_VALUE = 1234
 
         features_without_exit_dns = default_features()
@@ -1164,9 +1165,9 @@ async def test_dns_ttl_value() -> None:
 
         actual_ttl_value = int(dig_stdout.strip().split()[1])
 
-        assert (
-            actual_ttl_value == EXPECTED_TTL_VALUE
-        ), f"dig stdout:\n{dig_stdout}\ndig stderr:\n{dig_stderr}"
+        assert actual_ttl_value == EXPECTED_TTL_VALUE, (
+            f"dig stdout:\n{dig_stdout}\ndig stderr:\n{dig_stderr}"
+        )
 
 
 @pytest.mark.asyncio

@@ -26,16 +26,16 @@ async def get(
     path = ""
 
     if connection.target_os == TargetOS.Windows:
-        assert (
-            stun_server_port == 3478
-        ), "Non-standard Stun ports are supported only on Linux"
+        assert stun_server_port == 3478, (
+            "Non-standard Stun ports are supported only on Linux"
+        )
 
         path = STUN_BINARY_PATH_WINDOWS
 
     elif connection.target_os == TargetOS.Mac:
-        assert (
-            stun_server_port == 3478
-        ), "Non-standard Stun ports are supported only on Linux"
+        assert stun_server_port == 3478, (
+            "Non-standard Stun ports are supported only on Linux"
+        )
 
         path = STUN_BINARY_PATH_MAC
 

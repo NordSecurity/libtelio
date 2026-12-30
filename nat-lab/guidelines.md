@@ -140,10 +140,17 @@
 
    ```python
    def test_connection():
-      env = setup_env(SetupParams(connection_tag=ConnectionTag.DOCKER_CONE_CLIENT_1, connection_tracker_config=generate_connection_tracker_config(vpn_1_limits=ConnectionLimits(1, 1))))
-      client.connect_to_vpn()
-      client.wait_for_peer_state(Connected)
-      assert "Connected" in client.get_stdout()
+       env = setup_env(
+           SetupParams(
+               connection_tag=ConnectionTag.DOCKER_CONE_CLIENT_1,
+               connection_tracker_config=generate_connection_tracker_config(
+                   vpn_1_limits=ConnectionLimits(1, 1)
+               ),
+           )
+       )
+       client.connect_to_vpn()
+       client.wait_for_peer_state(Connected)
+       assert "Connected" in client.get_stdout()
    ```
 
 8. **Comprehensive Node State Checking:**
@@ -158,21 +165,21 @@
 
    ```python
    def test_meshnet(alpha, beta):
-      env = setup_env([alpha, beta])
-      verify_connectivity_between_nodes([alpha, beta])
-      # assume that both peers are available
+       env = setup_env([alpha, beta])
+       verify_connectivity_between_nodes([alpha, beta])
+       # assume that both peers are available
    ```
 
    - DON'T, because one of the node, might be blocking other node in firewall and by being able to ping from one side, you can't assume that connection is available both ways:
 
    ```python
    def test_meshnet(alpha, beta):
-      env = setup_env([alpha, beta])
+       env = setup_env([alpha, beta])
 
-      async with Ping(alpha, beta.ip).run() as ping:
-         await ping.wait_for_next_ping()
+       async with Ping(alpha, beta.ip).run() as ping:
+           await ping.wait_for_next_ping()
 
-      # assume that both peers are available
+       # assume that both peers are available
    ```
 
    because, this might have been the actual configuraton:
@@ -200,7 +207,9 @@
    ```python
    output_notifier = OutputNotifier()
    listening_start_event = asyncio.Event()
-   process = connection_alpha.create_process("nc -nluv -4 100.64.0.100 12345", on_stdout = output_notifier.handle_output())
+   process = connection_alpha.create_process(
+       "nc -nluv -4 100.64.0.100 12345", on_stdout=output_notifier.handle_output()
+   )
    output_notifier.notify_output(f"Bound on 100.64.0.100 12345", listening_start_event)
    await process.execute()
    await listening_start_event.wait()

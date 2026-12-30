@@ -230,9 +230,7 @@ async def kill_windows_leftover_processes(nodeid: str):
 
 class WindowsLeftoverGuard:
     @pytest.hookimpl(hookwrapper=True)
-    def pytest_runtest_teardown(
-        self, item, nextitem
-    ):  # pylint: disable=unused-argument
+    def pytest_runtest_teardown(self, item, nextitem):  # pylint: disable=unused-argument
         # Fixture teardown goes first, as it normally kills the test's processes.
         # Whatever is still running after it is a leak.
         try:

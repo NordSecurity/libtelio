@@ -173,7 +173,8 @@ async def _disable_direct_connection(env: Environment, reflexive_ips: List[str])
             marks=(
                 pytest.mark.fullcone
                 if any(
-                    conn_tag in [
+                    conn_tag
+                    in [
                         ConnectionTag.DOCKER_FULLCONE_CLIENT_1,
                         ConnectionTag.DOCKER_FULLCONE_CLIENT_2,
                     ]
@@ -236,12 +237,12 @@ async def test_direct_working_paths(
         ):
             if client.is_node(node):
                 continue
-            possible_relay_events[conn.connection][node] = (
-                await exit_stack.enter_async_context(
-                    run_async_context(
-                        client.events.wait_for_event_peer(
-                            node.public_key, [NodeState.CONNECTED], [PathType.RELAY]
-                        )
+            possible_relay_events[conn.connection][
+                node
+            ] = await exit_stack.enter_async_context(
+                run_async_context(
+                    client.events.wait_for_event_peer(
+                        node.public_key, [NodeState.CONNECTED], [PathType.RELAY]
                     )
                 )
             )
@@ -705,7 +706,8 @@ UHP_FAILING_PATHS = [
         marks=(
             pytest.mark.fullcone
             if any(
-                conn_tag in [
+                conn_tag
+                in [
                     ConnectionTag.DOCKER_FULLCONE_CLIENT_1,
                     ConnectionTag.DOCKER_FULLCONE_CLIENT_2,
                 ]

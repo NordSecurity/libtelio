@@ -1994,7 +1994,6 @@ async def test_lana_same_meshnet_id_is_reported_after_a_restart(
             telio_features=build_telio_features(),
             fingerprint=BETA_FINGERPRINT,
         ).run(api.get_meshnet_config(beta.id)) as client_beta:
-
             await client_beta.analytics.trigger_event_collection()
             beta_events = await wait_for_event_dump(
                 connection_beta, BETA_EVENTS_PATH, nr_events=1

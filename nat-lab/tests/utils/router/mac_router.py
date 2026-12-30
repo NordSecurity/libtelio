@@ -215,31 +215,36 @@ class MacRouter(Router):
 
     @asynccontextmanager
     async def disable_path(
-        self, address: str  # pylint: disable=unused-argument
+        self,
+        address: str,  # pylint: disable=unused-argument
     ) -> AsyncIterator:
         yield
 
     @asynccontextmanager
     async def break_tcp_conn_to_host(
-        self, address: str  # pylint: disable=unused-argument
+        self,
+        address: str,  # pylint: disable=unused-argument
     ) -> AsyncIterator:
         yield
 
     @asynccontextmanager
     async def break_udp_conn_to_host(
-        self, address: str  # pylint: disable=unused-argument
+        self,
+        address: str,  # pylint: disable=unused-argument
     ) -> AsyncIterator:
         yield
 
     @asynccontextmanager
     async def block_udp_port(
-        self, port: int  # pylint: disable=unused-argument
+        self,
+        port: int,  # pylint: disable=unused-argument
     ) -> AsyncIterator:
         yield
 
     @asynccontextmanager
     async def block_tcp_port(
-        self, port: int  # pylint: disable=unused-argument
+        self,
+        port: int,  # pylint: disable=unused-argument
     ) -> AsyncIterator:
         yield
 
@@ -248,6 +253,7 @@ class MacRouter(Router):
         yield
 
     def set_interface_name(
-        self, new_interface_name: str  # pylint: disable=unused-argument
+        self,
+        new_interface_name: str,  # pylint: disable=unused-argument
     ) -> None:
         self._interface_name = new_interface_name

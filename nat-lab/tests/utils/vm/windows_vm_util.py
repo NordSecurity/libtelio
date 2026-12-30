@@ -40,8 +40,10 @@ async def _copy_file_with_progress_handler(
         await asyncssh.scp(
             get_root_path(src),
             (ssh_connection, dst),
-            progress_handler=lambda srcpath, dsthpath, bytes_copied, total: _file_copy_progress_handler(
-                srcpath, dsthpath, bytes_copied, total, file_copy_progress_buffer
+            progress_handler=lambda srcpath, dsthpath, bytes_copied, total: (
+                _file_copy_progress_handler(
+                    srcpath, dsthpath, bytes_copied, total, file_copy_progress_buffer
+                )
             ),
         )
         log.info("Copy succeeded")

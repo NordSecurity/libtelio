@@ -522,7 +522,9 @@ def quick_restart_container(names: List[str], env=None):
                 # Recreate only the failed services, not their healthy dependencies
                 # (which include the slow-to-boot VMs).
                 "--no-deps",
-            ] + names + ["--quiet-pull"],
+            ]
+            + names
+            + ["--quiet-pull"],
             env=env,
         )
     except subprocess.CalledProcessError as e:

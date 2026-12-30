@@ -98,17 +98,17 @@ async def ens_set_maintenance(
     state = data.get("state")
 
     if maintenance:
-        assert (
-            state == "MAINTENANCE"
-        ), f"Unexpected NS state when enabling maintenance: {data}"
+        assert state == "MAINTENANCE", (
+            f"Unexpected NS state when enabling maintenance: {data}"
+        )
     else:
         message = data.get("message")
-        assert (
-            state == "UNKNOWN"
-        ), f"Unexpected NS state when disabling maintenance: {data}"
-        assert (
-            message == "Removing server from maintenance"
-        ), f"Unexpected NS state when disabling maintenance: {data}"
+        assert state == "UNKNOWN", (
+            f"Unexpected NS state when disabling maintenance: {data}"
+        )
+        assert message == "Removing server from maintenance", (
+            f"Unexpected NS state when disabling maintenance: {data}"
+        )
         await wait_for_service_active(conn, "nlx-ns")
 
 

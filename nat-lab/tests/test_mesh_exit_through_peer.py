@@ -187,12 +187,12 @@ async def test_mesh_exit_through_peer(
             timeout=None,
             return_when=asyncio.FIRST_COMPLETED,
         )
-        assert (
-            any_other_state_task in pending
-        ), "Other events besides disconnect from beta happened after disabling meshnet"
-        assert (
-            disconnect_task in done
-        ), "disconnect from beta never happened after disabling meshnet"
+        assert any_other_state_task in pending, (
+            "Other events besides disconnect from beta happened after disabling meshnet"
+        )
+        assert disconnect_task in done, (
+            "disconnect from beta never happened after disabling meshnet"
+        )
 
         with pytest.raises(asyncio.TimeoutError):
             await client_alpha.events.wait_for_event_peer(

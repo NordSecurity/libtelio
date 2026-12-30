@@ -122,9 +122,9 @@ async def test_mesh_plus_vpn_one_peer(
     await ping(alpha_conn, config.STUN_SERVER)
 
     public_ip = await stun.get(alpha_conn, config.STUN_SERVER)
-    assert (
-        public_ip == wg_server["ipv4"]
-    ), f"wrong public IP when connected to VPN {public_ip}"
+    assert public_ip == wg_server["ipv4"], (
+        f"wrong public IP when connected to VPN {public_ip}"
+    )
 
 
 @pytest.mark.asyncio
@@ -240,9 +240,9 @@ async def test_mesh_plus_vpn_both_peers(
 
     for connection in [alpha_conn, beta_conn]:
         public_ip = await stun.get(connection, config.STUN_SERVER)
-        assert (
-            public_ip == wg_server["ipv4"]
-        ), f"wrong public IP when connected to VPN {public_ip}"
+        assert public_ip == wg_server["ipv4"], (
+            f"wrong public IP when connected to VPN {public_ip}"
+        )
 
 
 @pytest.mark.asyncio
@@ -522,9 +522,9 @@ async def test_vpn_plus_mesh_over_direct(
 
     for connection in [alpha_conn, beta_conn]:
         public_ip = await stun.get(connection, config.STUN_SERVER)
-        assert (
-            public_ip == wg_server["ipv4"]
-        ), f"wrong public IP when connected to VPN {public_ip}"
+        assert public_ip == wg_server["ipv4"], (
+            f"wrong public IP when connected to VPN {public_ip}"
+        )
 
 
 class TestThreeNode:
@@ -677,6 +677,6 @@ class TestThreeNode:
 
         for connection in [connection_alpha, connection_beta, connection_gamma]:
             public_ip = await stun.get(connection, config.STUN_SERVER)
-            assert (
-                public_ip == wg_server["ipv4"]
-            ), f"wrong public IP when connected to VPN {public_ip}"
+            assert public_ip == wg_server["ipv4"], (
+                f"wrong public IP when connected to VPN {public_ip}"
+            )

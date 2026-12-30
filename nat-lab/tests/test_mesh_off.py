@@ -65,9 +65,9 @@ async def test_mesh_off(direct) -> None:
 
         wg_show_stdout = process.get_stdout()
 
-        assert (
-            "peer:" not in wg_show_stdout.strip().split()
-        ), f"There are leftover WireGuard peers after mesh is set to off: {wg_show_stdout}"
+        assert "peer:" not in wg_show_stdout.strip().split(), (
+            f"There are leftover WireGuard peers after mesh is set to off: {wg_show_stdout}"
+        )
 
         path_type = PathType.DIRECT if direct else PathType.RELAY
 

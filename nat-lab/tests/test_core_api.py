@@ -79,18 +79,18 @@ def validate_dict_structure(data_to_validate, expected_data_structure) -> None:
             assert isinstance(value, list), f"Key '{key}' should be a list."
             item_type = expected_type[0]
             for item in value:
-                assert isinstance(
-                    item, item_type
-                ), f"Items in list '{key}' should be of type {item_type}, but got {type(item)}"
+                assert isinstance(item, item_type), (
+                    f"Items in list '{key}' should be of type {item_type}, but got {type(item)}"
+                )
 
         elif isinstance(expected_type, dict):
             assert isinstance(value, dict), f"Key '{key}' should be a dict."
             validate_dict_structure(value, expected_type)
 
         elif isinstance(expected_type, type):
-            assert isinstance(
-                value, expected_type
-            ), f"Key '{key}' should be of type {expected_type}, but got {type(value)}"
+            assert isinstance(value, expected_type), (
+                f"Key '{key}' should be of type {expected_type}, but got {type(value)}"
+            )
 
         else:
             raise ValueError(f"Unexpected type for key '{key}': {expected_type}")
@@ -272,7 +272,6 @@ async def test_update_registered_machine_data(registered_machines, machine_data)
         payload = json.dumps(machine_data_to_update)
 
         for machine in registered_machines:
-
             response_data = await send_https_request(
                 connection,
                 f"{CORE_API_URL}/v1/meshnet/machines/{machine['identifier']}",
@@ -343,7 +342,6 @@ async def test_get_mesh_map(registered_machines, machine_data):
         )
 
         for machine in registered_machines:
-
             response_data = await send_https_request(
                 connection,
                 f"{CORE_API_URL}/v1/meshnet/machines/{machine['identifier']}/map",
@@ -563,11 +561,11 @@ async def test_get_servers_no_filters():
         assert len(response_data) == 1
         public_key = response_data[0]["technologies"][1]["metadata"][0]["value"]
         assert public_key == linux_vm_public_key, (
-            f"Returned public key is {public_key}, " f"expected {linux_vm_public_key}"
+            f"Returned public key is {public_key}, expected {linux_vm_public_key}"
         )
         server_name = response_data[0]["name"]
         assert server_name == "Poland #128", (
-            f"Returned server name is {server_name}, " f"expected is Poland #128"
+            f"Returned server name is {server_name}, expected is Poland #128"
         )
 
 
@@ -591,11 +589,11 @@ async def test_get_servers_with_filters():
         assert len(response_data) == 1
         public_key = response_data[0]["technologies"][1]["metadata"][0]["value"]
         assert public_key == linux_vm_public_key, (
-            f"Returned public key is {public_key}, " f"expected {linux_vm_public_key}"
+            f"Returned public key is {public_key}, expected {linux_vm_public_key}"
         )
         server_name = response_data[0]["name"]
         assert server_name == "Germany #1263", (
-            f"Returned server name is {server_name}, " f"expected is Germany #1263"
+            f"Returned server name is {server_name}, expected is Germany #1263"
         )
 
 

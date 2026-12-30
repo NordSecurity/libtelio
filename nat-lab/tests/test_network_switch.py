@@ -789,9 +789,8 @@ Configuration for interface "Loopback Pseudo-Interface 1"
                     "0.0.0.0/0",
                     (
                         mock_primary.name
-                        if gateway == config.GW_ADDR_MAP[ConnectionTag.VM_WINDOWS_1][
-                            "primary"
-                        ]
+                        if gateway
+                        == config.GW_ADDR_MAP[ConnectionTag.VM_WINDOWS_1]["primary"]
                         else mock_secondary.name
                     ),
                     f"nexthop={gateway}",

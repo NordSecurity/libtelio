@@ -355,9 +355,9 @@ async def setup_environment(
     for conn_manager in connection_managers:
         if conn_manager.tracker:
             violations = await conn_manager.tracker.find_conntracker_violations()
-            assert (
-                violations is None
-            ), f"conntracker ({conn_manager.connection.tag}) reported out of limits {violations}"
+            assert violations is None, (
+                f"conntracker ({conn_manager.connection.tag}) reported out of limits {violations}"
+            )
 
 
 async def setup_mesh_nodes(

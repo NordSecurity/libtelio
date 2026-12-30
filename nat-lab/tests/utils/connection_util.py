@@ -429,9 +429,8 @@ async def set_secondary_ifc_state(
             for interface in interfaces:
                 if interface.ipv4:
                     if (
-                        interface.ipv4 == config.LAN_ADDR_MAP[connection.tag][
-                            "secondary"
-                        ]
+                        interface.ipv4
+                        == config.LAN_ADDR_MAP[connection.tag]["secondary"]
                     ):
                         secondary_ifc = interface
         assert secondary_ifc, LookupError("Couldn't find secondary interface")

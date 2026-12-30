@@ -172,8 +172,7 @@ def _skip_android_libfirewall_tests(items):
             item.add_marker(
                 pytest.mark.skip(
                     reason=(
-                        "libfirewall not available at"
-                        f" {android_vm_util.LIBFIREWALL_SO}"
+                        f"libfirewall not available at {android_vm_util.LIBFIREWALL_SO}"
                     )
                 )
             )

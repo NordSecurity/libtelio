@@ -166,9 +166,9 @@ async def check_gateway_and_client_ip(
         ]
     ).execute()
     luci_ui_response_status = luci_ui_response.get_stdout().strip()
-    assert (
-        luci_ui_response_status == "200"
-    ), f"LuCi UI isn't available. Response status: {luci_ui_response_status}"
+    assert luci_ui_response_status == "200", (
+        f"LuCi UI isn't available. Response status: {luci_ui_response_status}"
+    )
 
 
 async def setup_openwrt_test_environment(
@@ -267,10 +267,12 @@ async def test_openwrt_vpn_connection(
     """
     async with AsyncExitStack() as exit_stack:
         # setting up openwrt environment
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                openwrt_config, exit_stack, client_tag=client_tag, gw_tag=gw_tag
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            openwrt_config, exit_stack, client_tag=client_tag, gw_tag=gw_tag
         )
         vpn_dns = CONFIG_PRESETS[openwrt_config].dns
         saved_servers = await uci_get(gateway_connection, "dhcp.@dnsmasq[0].server")
@@ -369,9 +371,9 @@ async def test_openwrt_killswitch(killswitch: bool) -> None:
                         assert not captured, f"Packets leaked on eth1: {captured}"
                         await asyncio.sleep(0.5)
                 else:
-                    assert await check_markers(
-                        before
-                    ), "expected markers not found in tcpdump output"
+                    assert await check_markers(before), (
+                        "expected markers not found in tcpdump output"
+                    )
 
                 nordvpnlite.config.config_data.vpn = VPNConfig(country="pl")
                 await nordvpnlite.save_config()
@@ -379,9 +381,9 @@ async def test_openwrt_killswitch(killswitch: bool) -> None:
                 await nordvpnlite.wait_for_vpn_connected_state()
                 await ping(client, PHOTO_ALBUM_IP)
                 ip = await stun.get(client, STUN_SERVER)
-                assert (
-                    ip == WG_SERVER["ipv4"]
-                ), f"wrong public IP when connected to VPN {ip}"
+                assert ip == WG_SERVER["ipv4"], (
+                    f"wrong public IP when connected to VPN {ip}"
+                )
 
 
 @pytest.mark.asyncio
@@ -406,13 +408,15 @@ async def test_openwrt_ip_leaks(
     """
     async with AsyncExitStack() as exit_stack:
         # setting up openwrt environment
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
         photo_album_connection = await exit_stack.enter_async_context(
             new_connection_raw(ConnectionTag.DOCKER_PHOTO_ALBUM)
@@ -515,13 +519,15 @@ async def test_openwrt_wan_replies_do_not_enter_tunnel(
         5. Check the gateway and the client still reach PHOTO ALBUM through the vpn
     """
     async with AsyncExitStack() as exit_stack:
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
         photo_album_connection = await exit_stack.enter_async_context(
             new_connection_raw(ConnectionTag.DOCKER_PHOTO_ALBUM)
@@ -650,13 +656,15 @@ async def test_openwrt_simulate_network_down(
     """
     async with AsyncExitStack() as exit_stack:
         # setting up openwrt environment
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
 
         async with nordvpnlite.start():
@@ -706,13 +714,15 @@ async def test_openwrt_vpn_reconnect(
     """
     async with AsyncExitStack() as exit_stack:
         # setting up openwrt environment
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
 
         async with nordvpnlite.start():
@@ -763,13 +773,15 @@ async def test_openwrt_vpn_reconnect_different_country(
     """
     async with AsyncExitStack() as exit_stack:
         # setting up openwrt environment
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
 
         async with nordvpnlite.start():
@@ -832,15 +844,17 @@ async def test_openwrt_router_restart(
             # setting up openwrt environment
             # In reboot scenario we need to use default config path as
             # /etc/nordvpnlite/config.json is persisted across reboots
-            client_connection, gateway_connection, nordvpnlite = (
-                await setup_openwrt_test_environment(
-                    ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                    exit_stack,
-                    config_path=Path("/etc/nordvpnlite/config.json"),
-                    auth_path=Path("/etc/nordvpnlite/auth.json"),
-                    client_tag=client_tag,
-                    gw_tag=gw_tag,
-                )
+            (
+                client_connection,
+                gateway_connection,
+                nordvpnlite,
+            ) = await setup_openwrt_test_environment(
+                ConfigPresetName.VPN_OPENWRT_UCI_PL,
+                exit_stack,
+                config_path=Path("/etc/nordvpnlite/config.json"),
+                auth_path=Path("/etc/nordvpnlite/auth.json"),
+                client_tag=client_tag,
+                gw_tag=gw_tag,
             )
             await gateway_connection.create_process(
                 ["mkdir", "-p", "/etc/nordvpnlite"]
@@ -890,9 +904,9 @@ async def test_openwrt_router_restart(
                 log.debug("OpenWrt router is still rebooting")
                 log.debug(e)
                 await asyncio.sleep(15)
-        assert (
-            gateway_connection_after_reboot is not None
-        ), "OpenWrt router didn't get back online after reboot"
+        assert gateway_connection_after_reboot is not None, (
+            "OpenWrt router didn't get back online after reboot"
+        )
         log.info("Established new connection to the OpenWrt router")
         await log_dns_state(gateway_connection_after_reboot)
         config_path = Paths(exec_path=Path("nordvpnlite"))
@@ -992,21 +1006,23 @@ async def test_openwrt_dhcp_client_gets_vpn_mtu(
         4. Disconnect, renew the lease -> the client MTU is back to 1500.
     """
     async with AsyncExitStack() as exit_stack:
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                openwrt_config,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            openwrt_config,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
 
         # Baseline: with no VPN, the client must use the standard 1500 MTU.
         await renew_dhcp_lease(client_connection)
         baseline_mtu = await get_client_mtu(client_connection)
-        assert (
-            baseline_mtu == 1500
-        ), f"Expected client MTU 1500 before the VPN is connected, got {baseline_mtu}"
+        assert baseline_mtu == 1500, (
+            f"Expected client MTU 1500 before the VPN is connected, got {baseline_mtu}"
+        )
 
         async with nordvpnlite.start():
             log.debug("NordVPN Lite started, waiting for connected vpn state...")
@@ -1025,9 +1041,9 @@ async def test_openwrt_dhcp_client_gets_vpn_mtu(
         # After disconnect, the option is no longer advertised -> client returns to 1500.
         await renew_dhcp_lease(client_connection)
         restored_mtu = await get_client_mtu(client_connection)
-        assert (
-            restored_mtu == 1500
-        ), f"Client MTU must return to 1500 after disconnecting from the VPN, got {restored_mtu}"
+        assert restored_mtu == 1500, (
+            f"Client MTU must return to 1500 after disconnecting from the VPN, got {restored_mtu}"
+        )
 
 
 @pytest.mark.asyncio
@@ -1056,13 +1072,15 @@ async def test_openwrt_dhcp_client_restores_existing_mtu(
     """
     preexisting_mtu = 1480
     async with AsyncExitStack() as exit_stack:
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                openwrt_config,
-                exit_stack,
-                client_tag=ConnectionTag.DOCKER_OPENWRT_DHCP_CLIENT_1,
-                gw_tag=ConnectionTag.VM_OPENWRT_GW_1,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            openwrt_config,
+            exit_stack,
+            client_tag=ConnectionTag.DOCKER_OPENWRT_DHCP_CLIENT_1,
+            gw_tag=ConnectionTag.VM_OPENWRT_GW_1,
         )
 
         async def reload_gateway_dhcp() -> None:
@@ -1087,9 +1105,9 @@ async def test_openwrt_dhcp_client_restores_existing_mtu(
         # Baseline: the client picks up the gateway's own MTU.
         await renew_dhcp_lease(client_connection)
         baseline_mtu = await get_client_mtu(client_connection)
-        assert (
-            baseline_mtu == preexisting_mtu
-        ), f"Expected the gateway's own MTU {preexisting_mtu} before connecting, got {baseline_mtu}"
+        assert baseline_mtu == preexisting_mtu, (
+            f"Expected the gateway's own MTU {preexisting_mtu} before connecting, got {baseline_mtu}"
+        )
 
         async with nordvpnlite.start():
             log.debug("NordVPN Lite started, waiting for connected vpn state...")
@@ -1108,9 +1126,9 @@ async def test_openwrt_dhcp_client_restores_existing_mtu(
         # After disconnect, the gateway's original option 26 must be restored.
         await renew_dhcp_lease(client_connection)
         restored_mtu = await get_client_mtu(client_connection)
-        assert (
-            restored_mtu == preexisting_mtu
-        ), f"Original MTU {preexisting_mtu} must be restored after disconnect, got {restored_mtu}"
+        assert restored_mtu == preexisting_mtu, (
+            f"Original MTU {preexisting_mtu} must be restored after disconnect, got {restored_mtu}"
+        )
 
 
 @pytest.mark.asyncio
@@ -1139,13 +1157,15 @@ async def test_openwrt_dhcp_client_mtu_derived_from_wan(
     wan_mtu = 1400
     expected_client_mtu = wan_mtu - 80  # WireGuard overhead
     async with AsyncExitStack() as exit_stack:
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                openwrt_config,
-                exit_stack,
-                client_tag=ConnectionTag.DOCKER_OPENWRT_DHCP_CLIENT_1,
-                gw_tag=ConnectionTag.VM_OPENWRT_GW_1,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            openwrt_config,
+            exit_stack,
+            client_tag=ConnectionTag.DOCKER_OPENWRT_DHCP_CLIENT_1,
+            gw_tag=ConnectionTag.VM_OPENWRT_GW_1,
         )
 
         # The gateway's WAN is its default-route interface - the same one nordvpnlite reads.
@@ -1215,13 +1235,15 @@ async def test_openwrt_dnsmasq_changes_not_committed(
         5. The UCI state matches the saved config again
     """
     async with AsyncExitStack() as exit_stack:
-        client_connection, gateway_connection, nordvpnlite = (
-            await setup_openwrt_test_environment(
-                ConfigPresetName.VPN_OPENWRT_UCI_PL,
-                exit_stack,
-                client_tag=client_tag,
-                gw_tag=gw_tag,
-            )
+        (
+            client_connection,
+            gateway_connection,
+            nordvpnlite,
+        ) = await setup_openwrt_test_environment(
+            ConfigPresetName.VPN_OPENWRT_UCI_PL,
+            exit_stack,
+            client_tag=client_tag,
+            gw_tag=gw_tag,
         )
         vpn_dns = CONFIG_PRESETS[ConfigPresetName.VPN_OPENWRT_UCI_PL].dns
         dhcp_checksum = await dhcp_config_checksum(gateway_connection)

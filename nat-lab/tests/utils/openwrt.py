@@ -225,9 +225,9 @@ async def daemon_pid(connection: Connection) -> str:
         return ""
 
     pid = proc.get_stdout().strip()
-    assert (
-        len(pid.split()) <= 1
-    ), f"expected a single daemon process, pgrep returned '{pid}'"
+    assert len(pid.split()) <= 1, (
+        f"expected a single daemon process, pgrep returned '{pid}'"
+    )
     return pid
 
 

@@ -199,9 +199,9 @@ class ClientEvents:
         process: str = "python3",
         timeout: Optional[float] = None,
     ) -> None:
-        assert (
-            self._client.get_connection().target_os == TargetOS.Linux
-        ), "Waiting for listen ports is supported only on Linux hosts"
+        assert self._client.get_connection().target_os == TargetOS.Linux, (
+            "Waiting for listen ports is supported only on Linux hosts"
+        )
 
         if not await CommandGrepper(
             self._client.get_connection(),

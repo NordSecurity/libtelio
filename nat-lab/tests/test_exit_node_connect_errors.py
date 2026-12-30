@@ -53,7 +53,7 @@ BETA_SETUP_PARAMS = [
 ]
 
 VPN_PUBLIC_KEY = str(config.WG_SERVER["public_key"])
-VPN_ENDPOINT = f'{config.WG_SERVER["ipv4"]}:{config.WG_SERVER["port"]}'
+VPN_ENDPOINT = f"{config.WG_SERVER['ipv4']}:{config.WG_SERVER['port']}"
 
 
 @dataclass(frozen=True)

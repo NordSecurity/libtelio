@@ -78,17 +78,15 @@ async def test_wg_adapter_cleanup_loop_clean_shutdown(
 
             conn, *_ = [conn.connection for conn in env.connections]
             assert (
-                "WireGuard" in (
-                    await conn.create_process(QUERY_CMD).execute()
-                ).get_stdout()
+                "WireGuard"
+                in (await conn.create_process(QUERY_CMD).execute()).get_stdout()
             )
 
         # After clean exit, verify adapter was properly cleaned up
         async with new_connection_by_tag(conn_tag) as conn:
             assert (
-                "WireGuard" not in (
-                    await conn.create_process(QUERY_CMD).execute()
-                ).get_stdout()
+                "WireGuard"
+                not in (await conn.create_process(QUERY_CMD).execute()).get_stdout()
             )
 
 

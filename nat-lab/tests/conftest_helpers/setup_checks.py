@@ -365,8 +365,7 @@ async def setup_nlx_vpn_server(
         )
 
         get_priv_cmd = (
-            "nlx showconf nlx0 | "
-            'awk \'$1=="PrivateKey" && $2=="=" {print $3; exit}\''
+            'nlx showconf nlx0 | awk \'$1=="PrivateKey" && $2=="=" {print $3; exit}\''
         )
 
         proc_priv = await conn.create_process(["bash", "-lc", get_priv_cmd]).execute()

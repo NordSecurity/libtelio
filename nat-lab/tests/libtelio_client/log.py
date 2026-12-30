@@ -46,9 +46,9 @@ class ClientLog:
             if case_insensitive:
                 logs = logs.lower()
             if not_greater:
-                assert (
-                    not logs.count(what) > target_count
-                ), f'"{what}" appeared {logs.count(what)} times, more than the expected {target_count}.'
+                assert not logs.count(what) > target_count, (
+                    f'"{what}" appeared {logs.count(what)} times, more than the expected {target_count}.'
+                )
             if logs.count(what) >= target_count:
                 break
             await asyncio.sleep(1)

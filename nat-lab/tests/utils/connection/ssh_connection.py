@@ -236,7 +236,8 @@ class SshConnection(Connection):
             await utils_mac.copy_binaries(self._connection, self)
         elif (
             self.target_os is TargetOS.Linux  # type: ignore[redundant-expr]
-            and self.tag in [
+            and self.tag
+            in [
                 ConnectionTag.VM_OPENWRT_GW_1,
                 ConnectionTag.VM_OPENWRT_GW_3,
             ]

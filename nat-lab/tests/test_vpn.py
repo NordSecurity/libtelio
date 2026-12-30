@@ -569,7 +569,6 @@ class TestSingleVpn2Node:
                 )
             ],
         ).run() as conntrack:
-
             with pytest.raises(ProcessExecError):
                 await beta_connection.create_process(["curl", serv_ip]).execute()
 
@@ -778,9 +777,9 @@ class TestSingleVpn1Node:
         await ping(client_conn, config.PHOTO_ALBUM_IP, 5)
 
         ip = await stun.get(client_conn, config.STUN_SERVER)
-        assert (
-            ip == config.WG_SERVER["ipv4"]
-        ), f"wrong public IP when connected to VPN {ip}"
+        assert ip == config.WG_SERVER["ipv4"], (
+            f"wrong public IP when connected to VPN {ip}"
+        )
 
     @pytest.mark.asyncio
     # NEP_TUN only: the firewall outbound reject path is wired into the NepTUN

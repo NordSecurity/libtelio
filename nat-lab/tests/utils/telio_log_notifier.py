@@ -12,9 +12,9 @@ class TelioLogNotifier:
     _connection: Connection
 
     def __init__(self, connection: Connection) -> None:
-        assert (
-            connection.target_os == TargetOS.Linux
-        ), "TelioLogNotifier supported only on Linux"
+        assert connection.target_os == TargetOS.Linux, (
+            "TelioLogNotifier supported only on Linux"
+        )
         self._connection = connection
         self._process = connection.create_process(
             ["tail", "-n", "1", "-F", "/tcli.log"], quiet=True

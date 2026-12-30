@@ -74,9 +74,9 @@ class TcpDump:
         count: Optional[int] = None,
         session: bool = False,
     ) -> None:
-        assert (
-            connection.target_os != TargetOS.Windows
-        ), "tcpdump is not available on Windows, use PktmonCapture instead"
+        assert connection.target_os != TargetOS.Windows, (
+            "tcpdump is not available on Windows, use PktmonCapture instead"
+        )
         self.connection = connection
         self.interfaces = interfaces
         self.output_file = output_file
@@ -105,7 +105,8 @@ class TcpDump:
             # to file, everything works fine
             term_type=(
                 "xterm"
-                if self.connection.tag in [
+                if self.connection.tag
+                in [
                     ConnectionTag.VM_MAC,
                     ConnectionTag.VM_LINUX_NLX_1,
                     ConnectionTag.VM_LINUX_FULLCONE_GW_1,

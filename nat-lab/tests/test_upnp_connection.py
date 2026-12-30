@@ -250,9 +250,7 @@ async def test_upnp_port_lease_duration(
         assert alpha_setup_params.features.direct.endpoint_interval_secs
         alpha_setup_params.features.direct.endpoint_interval_secs = 5
         assert alpha_setup_params.features.direct.endpoint_providers_optimization
-        alpha_setup_params.features.direct.endpoint_providers_optimization.optimize_direct_upgrade_upnp = (
-            battery_optimization
-        )
+        alpha_setup_params.features.direct.endpoint_providers_optimization.optimize_direct_upgrade_upnp = battery_optimization
 
         env = await setup_mesh_nodes(
             exit_stack, [alpha_setup_params, beta_setup_params]

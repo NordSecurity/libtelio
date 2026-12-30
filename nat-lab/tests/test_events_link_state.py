@@ -105,7 +105,8 @@ def _generate_setup_parameter_pair(
             ip_stack=ip_stack,
             # TODO: Remove this if you're adding a "vpn with mesh" test
             is_meshnet=not vpn,
-        ) for tag, adapter in cfg
+        )
+        for tag, adapter in cfg
     ]
 
 
