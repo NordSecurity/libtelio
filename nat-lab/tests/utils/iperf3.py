@@ -10,7 +10,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process
 from tests.utils.process.process import ProcessExecError
-from typing import Any, AsyncIterator, Dict
+from typing import Any, AsyncGenerator, Dict
 
 
 @dataclass(frozen=True)
@@ -138,7 +138,7 @@ class IperfServer:
         await self._process.execute(stdout_callback=self.on_stdout)
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["IperfServer"]:
+    async def run(self) -> AsyncGenerator["IperfServer"]:
         try:
             async with self._process.run(stdout_callback=self.on_stdout):
                 yield self
@@ -323,6 +323,6 @@ class IperfClient:
         await self._process.execute(stdout_callback=self.on_stdout)
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["IperfClient"]:
+    async def run(self) -> AsyncGenerator["IperfClient"]:
         async with self._process.run(stdout_callback=self.on_stdout):
             yield self

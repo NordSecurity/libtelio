@@ -15,7 +15,7 @@ from tests.utils.connection_util import get_libtelio_binary_path
 from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.router.windows_router import WindowsRouter
-from typing import AsyncIterator, List
+from typing import AsyncGenerator, List
 
 
 def _generate_setup_parameters(
@@ -131,7 +131,7 @@ async def test_start_named_ext_if_filter() -> None:
     async with AsyncExitStack() as exit_stack:
 
         @asynccontextmanager
-        async def start_tcli(node, conn, router) -> AsyncIterator:
+        async def start_tcli(node, conn, router) -> AsyncGenerator:
             output_notifier = OutputNotifier()
             started_event = asyncio.Event()
             output_notifier.notify_output(

@@ -9,7 +9,7 @@ from tests.utils.connection.ssh_connection import SshConnection
 from tests.utils.logger import log
 from tests.utils.ping import ping
 from tests.utils.process import Process
-from typing import AsyncIterator, Dict, List, Optional
+from typing import AsyncGenerator, Dict, List, Optional
 
 NEXT_CONNTRACKER_ID = 0
 
@@ -486,7 +486,7 @@ class ConnectionTracker:
         self._sync_event.clear()
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["ConnectionTracker"]:
+    async def run(self) -> AsyncGenerator["ConnectionTracker"]:
         # Android has no `conntrack` binary; skip the tracker there.
         if self._connection.target_os == TargetOS.Android:
             yield self

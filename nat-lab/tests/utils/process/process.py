@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager
 from tests.utils.logger import log
-from typing import Any, AsyncIterator, Awaitable, Callable, List, Optional, Tuple
+from typing import Any, AsyncGenerator, Awaitable, Callable, List, Optional, Tuple
 
 StreamCallback = Callable[[str], Awaitable[Any]]
 
@@ -61,7 +61,7 @@ class Process(ABC):
         stdout_callback: Optional[StreamCallback] = None,
         stderr_callback: Optional[StreamCallback] = None,
         privileged: bool = False,
-    ) -> AsyncIterator["Process"]:
+    ) -> AsyncGenerator["Process"]:
         yield self
 
     @abstractmethod

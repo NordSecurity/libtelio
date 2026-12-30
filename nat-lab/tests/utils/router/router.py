@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager
 from enum import Enum, auto
 from ipaddress import IPv4Address, ip_address
-from typing import AsyncIterator, List, Optional
+from typing import AsyncGenerator, List, Optional
 
 # fmt: off
 REG_IPV4SEG  = r'(?:25[0-5]|(?:2[0-4]|1{0,1}[0-9]){0,1}[0-9])'
@@ -120,32 +120,32 @@ class Router(ABC):
 
     @abstractmethod
     @asynccontextmanager
-    async def disable_path(self, address: str) -> AsyncIterator:
+    async def disable_path(self, address: str) -> AsyncGenerator:
         yield
 
     @abstractmethod
     @asynccontextmanager
-    async def break_tcp_conn_to_host(self, address: str) -> AsyncIterator:
+    async def break_tcp_conn_to_host(self, address: str) -> AsyncGenerator:
         yield
 
     @abstractmethod
     @asynccontextmanager
-    async def break_udp_conn_to_host(self, address: str) -> AsyncIterator:
+    async def break_udp_conn_to_host(self, address: str) -> AsyncGenerator:
         yield
 
     @abstractmethod
     @asynccontextmanager
-    async def block_udp_port(self, port: int) -> AsyncIterator:
+    async def block_udp_port(self, port: int) -> AsyncGenerator:
         yield
 
     @abstractmethod
     @asynccontextmanager
-    async def block_tcp_port(self, port: int) -> AsyncIterator:
+    async def block_tcp_port(self, port: int) -> AsyncGenerator:
         yield
 
     @abstractmethod
     @asynccontextmanager
-    async def reset_upnpd(self) -> AsyncIterator:
+    async def reset_upnpd(self) -> AsyncGenerator:
         yield
 
     @property

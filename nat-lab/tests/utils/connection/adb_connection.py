@@ -8,7 +8,7 @@ from logging import DEBUG, INFO
 from subprocess import DEVNULL, run
 from tests.utils.logger import log
 from tests.utils.process import AdbProcess, DockerProcess, Process
-from typing import AsyncIterator, List
+from typing import AsyncGenerator, List
 from uuid import uuid4
 
 # The emulator AVD is named "natlab" in the android-emulator-docker image; adb
@@ -86,7 +86,7 @@ class AdbConnection(Connection):
         tag: ConnectionTag,
         serial: str = DEFAULT_ADB_SERIAL,
         copy_binaries: bool = False,
-    ) -> AsyncIterator["AdbConnection"]:
+    ) -> AsyncGenerator["AdbConnection"]:
         container = await docker.containers.get(backing_container_id(tag))
         async with cls(container, tag, serial) as connection:
             if copy_binaries:

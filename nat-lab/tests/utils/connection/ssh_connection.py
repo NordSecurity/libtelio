@@ -10,7 +10,7 @@ from tests.utils import cmd_exe_escape
 from tests.utils.connection.docker_connection import DOCKER_VM_MAP
 from tests.utils.logger import log
 from tests.utils.process import Process, SshProcess
-from typing import AsyncIterator, List
+from typing import AsyncGenerator, List
 from uuid import uuid4
 
 CONNECT_TIMEOUT_S = 30
@@ -130,7 +130,7 @@ class SshConnection(Connection):
         tag: ConnectionTag,
         copy_binaries: bool = False,
         prepare: bool = True,
-    ) -> AsyncIterator["SshConnection"]:
+    ) -> AsyncGenerator["SshConnection"]:
         try:
             async with await cls._connect(ip, tag) as ssh_connection:
                 async with cls(ssh_connection, tag, ip, prepare) as connection:

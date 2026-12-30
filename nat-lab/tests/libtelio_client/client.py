@@ -39,7 +39,7 @@ from tests.utils.router.linux_router import (
     LinuxRouter,
 )
 from tests.utils.router.windows_router import WindowsRouter
-from typing import AsyncIterator, List, Optional
+from typing import AsyncGenerator, List, Optional
 
 DEVICE_STOP_TIMEOUT = 30
 COVERAGE_EXIT_TIMEOUT = 10
@@ -132,7 +132,7 @@ class Client:
         self,
         meshnet_config: Optional[Config] = None,
         enable_perf: Optional[bool] = False,
-    ) -> AsyncIterator["Client"]:
+    ) -> AsyncGenerator["Client"]:
         async def on_stdout(stdout: str) -> None:
             supress_print_list = [
                 "- no login.",

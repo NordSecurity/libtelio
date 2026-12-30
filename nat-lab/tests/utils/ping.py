@@ -7,7 +7,7 @@ from tests.utils import testing
 from tests.utils.connection import Connection, TargetOS
 from tests.utils.process import Process
 from tests.utils.router import REG_IPV6ADDR, IPProto, get_ip_address_type
-from typing import AsyncIterator, Optional
+from typing import AsyncGenerator, Optional
 
 # This utility uses the standard OS provided `ping` binaries.
 # It should work for Linux, Windows and Mac.
@@ -120,6 +120,6 @@ class Ping:
         self._next_ping_event.clear()
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["Ping"]:
+    async def run(self) -> AsyncGenerator["Ping"]:
         async with self._process.run(stdout_callback=self.on_stdout):
             yield self

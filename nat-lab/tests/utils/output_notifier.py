@@ -1,6 +1,6 @@
 import asyncio
 from contextlib import contextmanager
-from typing import Dict, Iterator, List, Set
+from typing import Dict, Generator, List, Set
 
 
 class OutputCapture:
@@ -29,7 +29,7 @@ class OutputNotifier:
             self._output_events[what].append(event)
 
     @contextmanager
-    def capture_output(self, what: str) -> Iterator[OutputCapture]:
+    def capture_output(self, what: str) -> Generator[OutputCapture]:
         capture = OutputCapture(what)
         self._captures.add(capture)
         try:

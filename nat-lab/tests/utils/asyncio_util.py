@@ -1,10 +1,10 @@
 from asyncio import CancelledError, Future, Task, ensure_future
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Coroutine, List, Union
+from typing import AsyncGenerator, Coroutine, List, Union
 
 
 @asynccontextmanager
-async def run_async_context(coroutine: Union[Coroutine, Future]) -> AsyncIterator[Task]:
+async def run_async_context(coroutine: Union[Coroutine, Future]) -> AsyncGenerator[Task]:
     future = ensure_future(coroutine)
     try:
         yield future
@@ -15,7 +15,7 @@ async def run_async_context(coroutine: Union[Coroutine, Future]) -> AsyncIterato
 @asynccontextmanager
 async def run_async_contexts(
     coroutines: List[Union[Coroutine, Future]],
-) -> AsyncIterator[List[Task]]:
+) -> AsyncGenerator[List[Task]]:
     futures = [ensure_future(coroutine) for coroutine in coroutines]
     try:
         yield futures

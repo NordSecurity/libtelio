@@ -32,7 +32,7 @@ from tests.utils.logger import log
 from tests.utils.ping import ping
 from tests.utils.router import IPStack
 from tests.utils.tcpdump import make_tcpdump
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple, Union
+from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple, Union
 from uuid import UUID
 
 
@@ -242,7 +242,7 @@ async def setup_environment(
     instances: List[SetupParameters],
     provided_api: Optional[API] = None,
     vpn: Optional[List[ConnectionTag]] = None,
-) -> AsyncIterator[Environment]:
+) -> AsyncGenerator[Environment]:
     """Sets up the basic environment based on the given parameters.
 
     It basically combines functionalities of the few functions:

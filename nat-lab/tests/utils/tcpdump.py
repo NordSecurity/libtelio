@@ -12,7 +12,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process, ProcessExecError
 from tests.utils.testing import get_current_test_log_path
-from typing import AsyncIterator, Optional
+from typing import AsyncGenerator, Optional
 
 PCAP_FILE_PATH = {
     TargetOS.Linux: "/dump.pcap",
@@ -142,7 +142,7 @@ class TcpDump:
             raise
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["TcpDump"]:
+    async def run(self) -> AsyncGenerator["TcpDump"]:
         start_time = datetime.now()
         async with self.process.run(self.on_stdout, self.on_stderr, True):
             await wait_for(self.start_event.wait(), TCPDUMP_START_EVENT_TIMEOUT_S)
@@ -333,7 +333,7 @@ class PktmonCapture:
                 )
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["PktmonCapture"]:
+    async def run(self) -> AsyncGenerator["PktmonCapture"]:
         start_time = datetime.now()
         # one session per machine: clear any leftover from a crashed run
         await self._exec_quiet(["pktmon", "stop"], ignore_failure=True)

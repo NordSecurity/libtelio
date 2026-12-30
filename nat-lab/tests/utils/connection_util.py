@@ -31,7 +31,7 @@ from tests.utils.network_switcher import (
     NetworkSwitcherOpenwrt,
     NetworkSwitcherWindows,
 )
-from typing import AsyncIterator, List, Optional, Tuple, Union
+from typing import AsyncGenerator, List, Optional, Tuple, Union
 
 IS_VM_RUNNING_PING_TIMEOUT = 3.0
 
@@ -91,7 +91,7 @@ async def new_connection_raw(
     tag: ConnectionTag,
     *,
     prepare: bool = True,
-) -> AsyncIterator[Connection]:
+) -> AsyncGenerator[Connection]:
     try:
         if tag in DOCKER_SERVICE_IDS:
             async with Docker() as docker:
@@ -143,7 +143,7 @@ async def new_connection_manager_by_tag(
     tag: ConnectionTag,
     conn_tracker_config: Optional[List[ConnTrackerEventsValidator]] = None,
     run_tcpdump: bool = True,
-) -> AsyncIterator[ConnectionManager]:
+) -> AsyncGenerator[ConnectionManager]:
     async with new_connection_raw(tag) as connection:
         network_switcher = await create_network_switcher(tag, connection)
         await network_switcher.switch_to_primary_network()
@@ -178,13 +178,13 @@ async def new_connection_manager_by_tag(
 async def new_connection_with_conn_tracker(
     tag: ConnectionTag,
     conn_tracker_config: Optional[List[ConnTrackerEventsValidator]],
-) -> AsyncIterator[Tuple[Connection, ConnectionTracker]]:
+) -> AsyncGenerator[Tuple[Connection, ConnectionTracker]]:
     async with new_connection_manager_by_tag(tag, conn_tracker_config) as conn_manager:
         yield (conn_manager.connection, conn_manager.tracker)
 
 
 @asynccontextmanager
-async def new_connection_by_tag(tag: ConnectionTag) -> AsyncIterator[Connection]:
+async def new_connection_by_tag(tag: ConnectionTag) -> AsyncGenerator[Connection]:
     async with new_connection_manager_by_tag(tag, None) as conn_manager:
         yield conn_manager.connection
 
@@ -193,7 +193,7 @@ async def new_connection_by_tag(tag: ConnectionTag) -> AsyncIterator[Connection]
 async def new_connection_with_node_tracker(
     tag: ConnectionTag,
     conn_tracker_config: Optional[List[ConnTrackerEventsValidator]],
-) -> AsyncIterator[Tuple[Connection, ConnectionTracker]]:
+) -> AsyncGenerator[Tuple[Connection, ConnectionTracker]]:
     if tag in DOCKER_SERVICE_IDS:
         async with new_connection_raw(tag) as connection:
             network_switcher = await create_network_switcher(tag, connection)
@@ -345,7 +345,7 @@ def generate_connection_tracker_config(
 @asynccontextmanager
 async def add_outgoing_packets_delay(
     connection: Connection, delay: str
-) -> AsyncIterator:
+) -> AsyncGenerator:
     await remove_traffic_control_rules(connection)
     await connection.create_process(
         [

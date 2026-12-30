@@ -27,7 +27,7 @@ from tests.utils.process import Process, ProcessExecError
 from tests.utils.router import IPStack
 from tests.utils.router.linux_router import LinuxRouter
 from tests.utils.testing import get_current_test_log_path
-from typing import AsyncIterator, Awaitable, Callable, Dict, List, Optional
+from typing import AsyncGenerator, Awaitable, Callable, Dict, List, Optional
 from uuid import uuid4
 
 
@@ -299,7 +299,7 @@ class NordVpnLite:
     @asynccontextmanager
     async def start(
         self, cleanup: bool = True, pre_remove_logs: bool = True
-    ) -> AsyncIterator["NordVpnLite"]:
+    ) -> AsyncGenerator["NordVpnLite"]:
         log.info("NordVPN Lite starting..")
         try:
             if pre_remove_logs:
@@ -599,7 +599,7 @@ class NordVpnLite:
                 continue
 
     @asynccontextmanager
-    async def setup_interface(self, vpn_routes: bool) -> AsyncIterator:
+    async def setup_interface(self, vpn_routes: bool) -> AsyncGenerator:
         """
         Setups interface addresses and routes manually.
 

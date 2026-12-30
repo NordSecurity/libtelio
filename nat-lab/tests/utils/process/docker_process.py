@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.logger import log
 from tests.utils.moose import MOOSE_LOGS_DIR
-from typing import AsyncIterator, List, Optional
+from typing import AsyncGenerator, List, Optional
 
 _PROCESS_START_TIMEOUT = 10.0  # seconds to wait for exec PID to appear
 
@@ -197,7 +197,7 @@ class DockerProcess(Process):
         stdout_callback: Optional[StreamCallback] = None,
         stderr_callback: Optional[StreamCallback] = None,
         privileged: bool = False,
-    ) -> AsyncIterator["DockerProcess"]:
+    ) -> AsyncGenerator["DockerProcess"]:
         async def mark_as_done():
             try:
                 await self.execute(stdout_callback, stderr_callback, privileged)

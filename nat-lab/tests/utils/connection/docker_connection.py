@@ -8,7 +8,7 @@ from subprocess import DEVNULL, run
 from tests.config import LINUX_INTERFACE_NAME
 from tests.utils.logger import log
 from tests.utils.process import DockerProcess, Process, ProcessExecError
-from typing import AsyncIterator, Dict, List, Type
+from typing import AsyncGenerator, Dict, List, Type
 from typing_extensions import Self
 from uuid import uuid4
 
@@ -150,7 +150,7 @@ class DockerConnection(Connection):
     @asynccontextmanager
     async def new_connection(
         cls: Type[Self], docker: Docker, tag: ConnectionTag
-    ) -> AsyncIterator["DockerConnection"]:
+    ) -> AsyncGenerator["DockerConnection"]:
         async with cls(
             await docker.containers.get(container_id(tag)), tag
         ) as connection:
@@ -264,7 +264,7 @@ def backing_container_id(tag: ConnectionTag) -> str:
 
 
 @asynccontextmanager
-async def paused_container(tag: ConnectionTag) -> AsyncIterator[None]:
+async def paused_container(tag: ConnectionTag) -> AsyncGenerator[None]:
     """Freeze the docker container hosting `tag` (cgroup freezer) for the scope.
 
     While frozen the container's processes are suspended and do no work, but the

@@ -1,7 +1,7 @@
 """Inspecting WireGuard peers of the NLX VPN server."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from tests.utils.connection import Connection
@@ -100,7 +100,7 @@ class NlxPeerObserver:
             self.wg_handshakes.append(latest_handshake)
 
     @asynccontextmanager
-    async def observe(self) -> AsyncIterator["NlxPeerObserver"]:
+    async def observe(self) -> AsyncGenerator["NlxPeerObserver"]:
         await self._sample()
         stop = asyncio.Event()
 

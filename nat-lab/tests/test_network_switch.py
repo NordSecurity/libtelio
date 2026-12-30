@@ -29,7 +29,7 @@ from tests.utils.network_switcher.network_switcher_windows import (
 )
 from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
-from typing import AsyncIterator
+from typing import AsyncGenerator
 from unittest.mock import AsyncMock, Mock, patch
 
 
@@ -229,7 +229,7 @@ async def _mac_if_for_gw(connection: Connection, network: str) -> str:
 @asynccontextmanager
 async def _mac_decoy_interface(
     connection: Connection, network_switcher: NetworkSwitcher
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     # Secondary interface goes first in service order, but has no router.
     # Yields the primary interface name.
     primary = await _mac_if_for_gw(connection, "primary")

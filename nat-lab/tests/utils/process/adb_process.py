@@ -10,7 +10,7 @@ from .process import ProcessExecError, StreamCallback
 from aiodocker.containers import DockerContainer
 from contextlib import asynccontextmanager
 from tests.utils.logger import log
-from typing import AsyncIterator, List, Optional
+from typing import AsyncGenerator, List, Optional
 
 # Guest-side kill-by-id: the base kill only reaches the adb client, orphaning the
 # `su 0` child. NUL-anchored exact match so one id can't match another's KILL_ID.
@@ -104,7 +104,7 @@ class AdbProcess(DockerProcess):
         stdout_callback: Optional[StreamCallback] = None,
         stderr_callback: Optional[StreamCallback] = None,
         privileged: bool = False,
-    ) -> AsyncIterator["AdbProcess"]:
+    ) -> AsyncGenerator["AdbProcess"]:
         # teardown makes adb exit by signal (137/143); tolerate it for this exec,
         # but don't mask a real superseded error
         try:

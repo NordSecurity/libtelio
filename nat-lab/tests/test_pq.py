@@ -1,6 +1,6 @@
 import asyncio
 import pytest
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta
 from tests import config
@@ -853,7 +853,7 @@ class TestCustomPqUpgraderIp:
         alpha_setup_params.features.post_quantum_vpn.rekey_interval_s = 2
 
     @pytest.fixture
-    async def pq_upgrader_alias(self) -> AsyncIterator[Connection]:
+    async def pq_upgrader_alias(self) -> AsyncGenerator[Connection]:
         async with new_connection_by_tag(ConnectionTag.VM_LINUX_NLX_1) as nlx_conn:
             try:
                 await self._add_pq_upgrader_alias(nlx_conn)
