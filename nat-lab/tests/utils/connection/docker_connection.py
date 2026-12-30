@@ -229,6 +229,7 @@ class DockerConnection(Connection):
             await self.create_process(
                 ["ip", "link", "delete", LINUX_INTERFACE_NAME], quiet=True
             ).execute()
+        # ruff: disable[E722]
         except:
             pass  # Most of the time there will be no interface to be deleted
 

@@ -56,8 +56,8 @@ async def kill_natlab_processes():
     # If someone really wants cleanup - one can set
     # ENABLE_NATLAB_PROCESS_CLEANUP envron variable
     if (
-        not "GITLAB_CI" in os.environ
-        and not "ENABLE_NATLAB_PROCESS_CLEANUP" in os.environ
+        "GITLAB_CI" not in os.environ
+        and "ENABLE_NATLAB_PROCESS_CLEANUP" not in os.environ
     ):
         return
 

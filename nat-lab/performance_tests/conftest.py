@@ -102,8 +102,8 @@ def pytest_make_parametrize_id(config, val):
 
 async def kill_natlab_processes():
     if (
-        not "GITLAB_CI" in os.environ
-        and not "ENABLE_NATLAB_PROCESS_CLEANUP" in os.environ
+        "GITLAB_CI" not in os.environ
+        and "ENABLE_NATLAB_PROCESS_CLEANUP" not in os.environ
     ):
         return
 
