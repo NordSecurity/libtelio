@@ -180,7 +180,7 @@ windows = { version = "0.101.0", features = [
 ] }
 winreg = "0.56.0"
 
-neptun = { git = "https://github.com/NordSecurity/neptun.git", branch = "tomaszklak/obfuscation", features = [
+neptun = { git = "https://github.com/NordSecurity/neptun.git", branch = "tomaszklak/size-obfuscation", features = [
   "device",
 ] }
 x25519-dalek = { version = "2.0.1", features = [

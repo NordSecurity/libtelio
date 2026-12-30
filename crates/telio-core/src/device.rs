@@ -1167,7 +1167,7 @@ impl MeshnetEntities {
 fn neptun_obfuscation(features: &Features) -> neptun::noise::obfuscation::Obfuscation {
     match features.wireguard.obfuscation {
         Obfuscation::Off => neptun::noise::obfuscation::Obfuscation::Off,
-        Obfuscation::HeaderMask => neptun::noise::obfuscation::Obfuscation::HeaderMask,
+        Obfuscation::HeaderMask => neptun::noise::obfuscation::Obfuscation::HeaderMaskAndPadding,
     }
 }
 

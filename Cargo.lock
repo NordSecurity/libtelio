@@ -2686,7 +2686,7 @@ dependencies = [
 [[package]]
 name = "neptun"
 version = "2.2.3"
-source = "git+https://github.com/NordSecurity/neptun.git?branch=tomaszklak%2Fobfuscation#4718a2f0e66c9492f13126041bad4e0474f478ae"
+source = "git+https://github.com/NordSecurity/neptun.git?branch=tomaszklak%2Fsize-obfuscation#8a709deb2f76314de42366ba8a46be998f88043b"
 dependencies = [
  "aead 0.6.1",
  "base64 0.23.1",

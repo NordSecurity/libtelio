@@ -355,12 +355,14 @@ mod tests {
         let (chan_a, chan_a_internal) = Chan::pipe();
         let (mut chan_b, chan_b_internal) = Chan::pipe();
 
-        let starcast_vpeer_a = StarcastPeer::start(chan_a_internal, false, Obfuscation::HeaderMask)
-            .await
-            .unwrap();
-        let starcast_vpeer_b = StarcastPeer::start(chan_b_internal, false, Obfuscation::HeaderMask)
-            .await
-            .unwrap();
+        let starcast_vpeer_a =
+            StarcastPeer::start(chan_a_internal, false, Obfuscation::HeaderMaskAndPadding)
+                .await
+                .unwrap();
+        let starcast_vpeer_b =
+            StarcastPeer::start(chan_b_internal, false, Obfuscation::HeaderMaskAndPadding)
+                .await
+                .unwrap();
 
         let a_peer = starcast_vpeer_a.get_peer().await.unwrap();
         let b_peer = starcast_vpeer_b.get_peer().await.unwrap();
