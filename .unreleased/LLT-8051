@@ -1,0 +1,1 @@
+Fix tcli ignoring the firewall setting and Meshnet permissions when built on its own
