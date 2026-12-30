@@ -203,7 +203,14 @@ def init_serialization(libtelio):
             )
         return {
             "__class__": "ConnectionConfig",
-            "__dict__": {"_call_log": serialize_obj(call_log)},
+            "__dict__": {
+                # serialize_obj does not descend into tuples, and Pyro's serpent would send an
+                # enum argument (e.g. with_ciphers' Cipher) as its bare value
+                "_call_log": [
+                    [method_name, serialize_obj(list(args))]
+                    for method_name, args in call_log
+                ]
+            },
         }
 
     def _deserialize_connection_config(_class_name, data):

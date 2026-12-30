@@ -31,7 +31,7 @@ use windows::Win32::NetworkManagement::Ndis::GUID_DEVINTERFACE_NET;
 
 pub const GUID_DEVINTERFACE_NET_STR: &str =
     r"SYSTEM\CurrentControlSet\Control\DeviceClasses\{CAC88484-7515-4C03-82E6-71A87ABAC361}";
-pub const WIREGUARD_ENUMERATOR: &str = "SWD\\WireGuard";
+pub const WIREGUARD_ENUMERATOR: &str = "SWD\\RustGuard";
 pub const DEFAULT_SERVICE_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct ScopedDeviceInfoList {
@@ -328,7 +328,7 @@ pub fn get_luid_for_device_instance(device_instance_id: &[u16]) -> Option<u64> {
 }
 
 fn get_wireguard_device_instance_ids_from_registry() -> Vec<String> {
-    const WIREGUARD_SUBKEY_PREFIX: &str = "##?#SWD#WireGuard#";
+    const WIREGUARD_SUBKEY_PREFIX: &str = "##?#SWD#RustGuard#";
 
     let root = RegKey::predef(HKEY_LOCAL_MACHINE);
     let key = match root.open_subkey(GUID_DEVINTERFACE_NET_STR) {

@@ -24,7 +24,7 @@ from tests.utils.process import ProcessExecError
 from tests.utils.router import IPStack
 from typing import List
 
-WG_NT_DLL_NAME = "wireguard.dll"
+WG_NT_DLL_NAME = "rustguard.dll"
 WG_NT_DLL_HIDDEN_NAME = f"{WG_NT_DLL_NAME}.hidden"
 WG_NT_DLL = f"{UNIFFI_PATH_WINDOWS_VM}{WG_NT_DLL_NAME}"
 WG_NT_DLL_HIDDEN = f"{UNIFFI_PATH_WINDOWS_VM}{WG_NT_DLL_HIDDEN_NAME}"
@@ -38,10 +38,12 @@ KILL_LIBTELIO_REMOTE_CMD = ["taskkill", "/T", "/F", "/IM", "python.exe"]
 FIRST_START_LOG_SUFFIX = "_first_start"
 
 NET_CLASS_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\Network\{4d36e972-e325-11ce-bfc1-08002be10318}"
-SWD_WIREGUARD_KEY = r"HKLM\SYSTEM\CurrentControlSet\Enum\SWD\WireGuard"
+SWD_WIREGUARD_KEY = r"HKLM\SYSTEM\CurrentControlSet\Enum\SWD\RustGuard"
 
 PROXY_READY_POLL_INTERVAL_S = 0.5
 FIRST_ADAPTER_CREATION_ATTEMPT_TIMEOUT_S = 60
+ORPHAN_GONE_TIMEOUT_S = 30
+ORPHAN_GONE_POLL_INTERVAL_S = 1.0
 
 QUERY_CMD = [
     "reg",
@@ -78,7 +80,7 @@ async def test_wg_adapter_cleanup_loop_clean_shutdown(
 
             conn, *_ = [conn.connection for conn in env.connections]
             assert (
-                "WireGuard" in (
+                "RustGuard" in (
                     await conn.create_process(QUERY_CMD).execute()
                 ).get_stdout()
             )
@@ -86,7 +88,7 @@ async def test_wg_adapter_cleanup_loop_clean_shutdown(
         # After clean exit, verify adapter was properly cleaned up
         async with new_connection_by_tag(conn_tag) as conn:
             assert (
-                "WireGuard" not in (
+                "RustGuard" not in (
                     await conn.create_process(QUERY_CMD).execute()
                 ).get_stdout()
             )
@@ -131,6 +133,7 @@ async def test_wg_adapter_cleanup_loop_dirty_shutdown(
                 )
                 continue
             log.info("Orphaned adapter left on GUID slots %s", orphan_slots)
+            await wait_until_orphaned(conn, adapter_name, orphan_slots)
 
             # Start libtelio with the same name and check it cleans up the orphaned adapter
             client = new_wg_nt_client(
@@ -153,6 +156,10 @@ def adapter_device_key(adapter_name: str, slot: int) -> str:
     return f"{SWD_WIREGUARD_KEY}\\{adapter_guid_for_slot(adapter_name, slot)}"
 
 
+def adapter_instance_id(adapter_name: str, slot: int) -> str:
+    return rf"SWD\RustGuard\{adapter_guid_for_slot(adapter_name, slot)}"
+
+
 def adapter_netcfg_key(adapter_name: str, slot: int) -> str:
     return f"{NET_CLASS_KEY}\\{adapter_guid_for_slot(adapter_name, slot)}"
 
@@ -171,6 +178,43 @@ async def used_guid_slots(conn: Connection, adapter_name: str) -> List[int]:
         for slot in range(ADAPTER_GUID_POOL_SIZE)
         if await reg_key_exists(conn, adapter_device_key(adapter_name, slot))
     ]
+
+
+async def device_present(conn: Connection, instance_id: str) -> bool:
+    """Whether the device is in the device tree. Its registry key outlives it: a device that
+    is gone (not present) still has its key, which is what makes it an orphan."""
+    process = await conn.create_process(
+        [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            f"(Get-PnpDevice -InstanceId '{instance_id}' -ErrorAction SilentlyContinue).Present",
+        ],
+        quiet=True,
+    ).execute()
+    return process.get_stdout().strip() == "True"
+
+
+async def wait_until_orphaned(
+    conn: Connection, adapter_name: str, slots: List[int]
+) -> None:
+    """Waits until the devices a killed libtelio left on `slots` are gone from the device tree.
+
+    A killed process's adapter stays present (and working) for a while after it dies. Telio's
+    startup cleanup only removes adapters that are not present or have a problem, so a restart
+    within that window takes the still-present adapter over instead of cleaning it up.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + ORPHAN_GONE_TIMEOUT_S
+    for slot in slots:
+        instance_id = adapter_instance_id(adapter_name, slot)
+        while await device_present(conn, instance_id):
+            if loop.time() > deadline:
+                pytest.fail(
+                    f"{instance_id} is still present {ORPHAN_GONE_TIMEOUT_S}s after its process was killed"
+                )
+            await asyncio.sleep(ORPHAN_GONE_POLL_INTERVAL_S)
+        log.info("%s is no longer present, it is an orphan now", instance_id)
 
 
 class HiddenWgNtDll:

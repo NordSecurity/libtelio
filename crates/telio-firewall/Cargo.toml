@@ -6,6 +6,11 @@ license = "GPL-3.0-only"
 repository = "https://github.com/NordSecurity/libtelio"
 publish = false
 
+[features]
+# Hand the chain and TP-Lite collection over to a firewall in the WireGuard adapter's driver
+# (rustguard-nt), for nat-lab only: see FirewallOffload
+rustguard_firewall = []
+
 [dependencies]
 smallvec = "1.15.1"
 enum-map.workspace = true

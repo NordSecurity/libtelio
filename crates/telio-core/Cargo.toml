@@ -11,6 +11,8 @@ default = ["enable_ens", "enable_firewall"]
 pretend_to_be_macos = ["telio-model/pretend_to_be_macos"]
 enable_ens = ["telio-proto/enable_ens"]
 enable_firewall = ["telio-firewall"]
+# Run the firewall in the Windows adapter's driver (rustguard-nt), for nat-lab only
+rustguard_firewall = ["enable_firewall", "telio-firewall/rustguard_firewall", "telio-wg/rustguard_firewall"]
 
 [dependencies]
 cfg-if = "1.0.4"

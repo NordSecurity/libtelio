@@ -1,5 +1,6 @@
 import asyncio
 import pytest
+from contextlib import nullcontext
 from tests import config
 from tests.helpers import SetupParameters
 from tests.helpers_vpn import connect_vpn, VpnConfig
@@ -12,7 +13,7 @@ from tests.utils.bindings import (
     generate_secret_key,
     generate_public_key,
 )
-from tests.utils.connection import ConnectionTag
+from tests.utils.connection import ConnectionTag, TargetOS
 from tests.utils.connection_tracker import (
     ConnectionTracker,
     TCPStateSequence as ConnTrackerTCPStateSequence,
@@ -25,6 +26,7 @@ from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
 from tests.utils.router import IPProto, IPStack
 from tests.utils.tcpdump import make_tcpdump
+from tests.utils.windows_tcp import wait_for_tcp_teardown
 
 
 class TestVpnConnection:
@@ -308,6 +310,19 @@ class TestDualVpn:
                     ),
                 )
             ),
+            # the reset by the firewall in rustguard-nt's driver
+            pytest.param(
+                SetupParameters(
+                    connection_tag=ConnectionTag.VM_WINDOWS_1,
+                    adapter_type_override=TelioAdapterType.WINDOWS_NATIVE_TUN,
+                    ip_stack=IPStack.IPv4,
+                    features=default_features(
+                        enable_firewall_connection_reset=True,
+                        enable_firewall_exclusion_range="10.0.0.0/8",
+                    ),
+                ),
+                marks=pytest.mark.windows,
+            ),
         ],
     )
     async def test_kill_external_tcp_conn_on_vpn_reconnect(
@@ -339,16 +354,22 @@ class TestDualVpn:
 
         await connect(config.WG_SERVER)
 
-        async with ConnectionTracker(
-            connection,
-            [
-                ConnTrackerTCPStateSequence(
-                    "telio-kill-connection",
-                    FiveTuple(protocol="tcp", dst_ip=serv_ip, dst_port=80),
-                    [TcpState.CLOSE],
-                )
-            ],
-        ).run() as conntrack:
+        # Windows has no conntrack: the reset shows in alpha's own sockets there (windows_tcp)
+        windows = connection.target_os == TargetOS.Windows
+        async with (
+            nullcontext()
+            if windows
+            else ConnectionTracker(
+                connection,
+                [
+                    ConnTrackerTCPStateSequence(
+                        "telio-kill-connection",
+                        FiveTuple(protocol="tcp", dst_ip=serv_ip, dst_port=80),
+                        [TcpState.CLOSE],
+                    )
+                ],
+            ).run()
+        ) as conntrack:
             ip_proto = (
                 IPProto.IPv6
                 if alpha_setup_params.ip_stack == IPStack.IPv6
@@ -381,7 +402,11 @@ class TestDualVpn:
 
                     await connect(config.WG_SERVER_2)
 
-                    await conntrack.wait_for_no_violations()
+                    if windows:
+                        await wait_for_tcp_teardown(connection, serv_ip, 80, 10)
+                    else:
+                        assert conntrack is not None
+                        await conntrack.wait_for_no_violations()
 
     @pytest.mark.asyncio
     @pytest.mark.libfirewall
@@ -419,6 +444,19 @@ class TestDualVpn:
                     ip_stack=IPStack.IPv6,
                     features=default_features(enable_firewall_connection_reset=True),
                 )
+            ),
+            # the reset by the firewall in rustguard-nt's driver
+            pytest.param(
+                SetupParameters(
+                    connection_tag=ConnectionTag.VM_WINDOWS_1,
+                    adapter_type_override=TelioAdapterType.WINDOWS_NATIVE_TUN,
+                    ip_stack=IPStack.IPv4,
+                    features=default_features(
+                        enable_firewall_connection_reset=True,
+                        enable_firewall_exclusion_range="10.0.0.0/8",
+                    ),
+                ),
+                marks=pytest.mark.windows,
             ),
         ],
     )
@@ -611,6 +649,24 @@ class TestSingleVpn2Node:
                     ),
                 ),
                 id="ipv6",
+            ),
+            # beta's firewall in rustguard-nt's driver
+            pytest.param(
+                SetupParameters(
+                    connection_tag=ConnectionTag.DOCKER_CONE_CLIENT_1,
+                    adapter_type_override=TelioAdapterType.NEP_TUN,
+                    ip_stack=IPStack.IPv4,
+                ),
+                SetupParameters(
+                    connection_tag=ConnectionTag.VM_WINDOWS_1,
+                    adapter_type_override=TelioAdapterType.WINDOWS_NATIVE_TUN,
+                    ip_stack=IPStack.IPv4,
+                    features=_make_blacklist_features(
+                        IpProtocol.UDP, config.UDP_SERVER_IP4, 2000
+                    ),
+                ),
+                id="ipv4-rustguard",
+                marks=pytest.mark.windows,
             ),
         ],
     )

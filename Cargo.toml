@@ -10,10 +10,13 @@ repository = "https://github.com/NordSecurity/libtelio"
 crate-type = ["cdylib"]
 
 [features]
-default = ["enable_ens", "enable_firewall"]
+# rustguard_firewall: on for the rustguard-nt nat-lab test branch only (temporary)
+default = ["enable_ens", "enable_firewall", "rustguard_firewall"]
 pretend_to_be_macos = ["telio-model/pretend_to_be_macos", "telio-core/pretend_to_be_macos"]
 enable_ens = ["telio-proto/enable_ens", "telio-core/enable_ens"]
 enable_firewall = ["telio-firewall", "telio-core/enable_firewall"]
+# Run the firewall in the Windows adapter's driver (rustguard-nt), for nat-lab only
+rustguard_firewall = ["enable_firewall", "telio-core/rustguard_firewall"]
 
 [dependencies]
 cfg-if = "1.0.4"
