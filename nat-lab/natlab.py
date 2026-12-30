@@ -15,7 +15,7 @@ from typing import List, Optional, Tuple
 # isort: off
 PROJECT_ROOT = os.path.normpath(os.path.dirname(os.path.realpath(__file__)) + "/..")
 sys.path += [f"{PROJECT_ROOT}/ci"]
-from env import LIBTELIO_ENV_NAT_LAB_DEPS_TAG  # type: ignore # pylint: disable=import-error, wrong-import-position
+from env import LIBTELIO_ENV_NAT_LAB_DEPS_TAG  # pylint: disable=import-error, wrong-import-position
 
 NATLAB_CONTAINER_RESTART_ATTEMPTS = 5
 NATLAB_CONTAINER_HEALTHY_WAIT_SECONDS = 1200

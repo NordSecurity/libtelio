@@ -2,7 +2,7 @@
 import base64
 import json
 import os
-import paho.mqtt.client as mqtt  # type: ignore # pylint: disable=import-error
+import paho.mqtt.client as mqtt  # pylint: disable=import-error
 import random
 import ssl
 import string

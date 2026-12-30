@@ -3,7 +3,7 @@ import hashlib
 import pytest
 import uuid
 from contextlib import AsyncExitStack
-from Pyro5.errors import CommunicationError  # type: ignore
+from Pyro5.errors import CommunicationError
 from tests.config import UNIFFI_PATH_WINDOWS_VM, WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY
 from tests.helpers import (
     SetupParameters,

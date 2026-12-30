@@ -7,7 +7,7 @@ from typing import Dict, Union
 if platform.machine() != "x86_64":
     import tests.pure_wg as Key
 else:
-    from python_wireguard import Key  # type: ignore
+    from python_wireguard import Key
 
 PROJECT_ROOT = os.path.dirname(os.path.realpath(__file__)) + "/../../"
 

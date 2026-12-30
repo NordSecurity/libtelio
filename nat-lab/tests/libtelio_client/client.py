@@ -1,7 +1,7 @@
 import asyncio
 import os
 import platform
-import Pyro5.errors  # type: ignore
+import Pyro5.errors
 import re
 import uuid
 from collections import Counter

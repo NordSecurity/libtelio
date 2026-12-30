@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import os
-import Pyro5  # type: ignore
+import Pyro5
 import pytest
 import signal
 from contextlib import AsyncExitStack

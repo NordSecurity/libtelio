@@ -7,7 +7,7 @@ from dataclasses_json import (
     config as json_config,
     dataclass_json,
 )
-from flatten_json import flatten  # type: ignore
+from flatten_json import flatten
 from tests.utils.logger import log
 
 DEFAULT_TABLE_NAME = "queue_elements"

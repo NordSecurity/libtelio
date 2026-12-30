@@ -10,7 +10,7 @@ from tests.utils.router import IPProto
 if platform.machine() != "x86_64":
     import tests.pure_wg as Key
 else:
-    from python_wireguard import Key  # type: ignore
+    from python_wireguard import Key
 
 
 class TestNode:

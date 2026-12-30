@@ -1,18 +1,18 @@
 import asyncio
 import os
-import Pyro5.errors  # type: ignore
+import Pyro5.errors
 import sys
 import tests.uniffi.telio_bindings as libtelio
 import time
 from dataclasses import dataclass
 from functools import wraps
-from Pyro5.api import Proxy  # type: ignore
-from tests.uniffi.serialization import init_serialization  # type: ignore
+from Pyro5.api import Proxy
+from tests.uniffi.serialization import init_serialization
 from typing import List, Optional
 
 # isort: off
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from tests.utils.logger import log  # type: ignore # pylint: disable=wrong-import-position
+from tests.utils.logger import log  # pylint: disable=wrong-import-position
 
 # isort: on
 
