@@ -527,7 +527,7 @@ mod tests {
     fn build_response_answer_a() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -561,7 +561,7 @@ mod tests {
     fn build_response_answer_aaaa() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::AAAA);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -597,7 +597,7 @@ mod tests {
     fn build_response_answer_a_empty() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -631,7 +631,7 @@ mod tests {
     fn build_response_nodata() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::AAAA);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -660,7 +660,7 @@ mod tests {
     fn build_response_nxdomain() {
         let request_bytes = build_dns_query_bytes(&["unknown.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -690,7 +690,7 @@ mod tests {
     fn build_response_soa() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::SOA);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -721,7 +721,7 @@ mod tests {
     fn response_truncates() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let addrs = (0..200).map(|i| Ipv4Addr::new(10, 0, 0, i as u8)).collect();
         let bytes = DnsResponseBuilder::new(
@@ -819,7 +819,7 @@ mod tests {
     fn authoritative_false_clears_aa_flag() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -843,7 +843,7 @@ mod tests {
     fn max_size_zero_clamps_to_header() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -867,7 +867,7 @@ mod tests {
     fn recursion_desired_set() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -904,7 +904,7 @@ mod tests {
     fn recursion_available_set() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -942,7 +942,7 @@ mod tests {
     fn soa_contains_expected_fields() {
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::SOA);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -971,7 +971,7 @@ mod tests {
         let custom_ttl: u32 = 300;
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::SOA);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,
@@ -998,7 +998,7 @@ mod tests {
         let custom_ttl: u32 = 120;
         let request_bytes = build_dns_query_bytes(&["test.nord"], QueryType::A);
         let packet = parse_dns_query_packet(&request_bytes).unwrap();
-        let query = find_nord_query(&packet).unwrap();
+        let query = find_nord_query(&packet).unwrap().unwrap();
 
         let response_bytes = DnsResponseBuilder::new(
             REQUEST_ID,

@@ -12,7 +12,7 @@ use hickory_server::{
     server::RequestInfo,
     store::{forwarder::ForwardConfig, in_memory::InMemoryAuthority},
 };
-use pnet_packet::dns::{DnsQuery, DnsTypes};
+use pnet_packet::dns::{DnsClass, DnsClasses, DnsQuery, DnsTypes};
 use std::{
     collections::{HashMap, HashSet},
     convert::TryInto,
@@ -26,6 +26,8 @@ use thiserror::Error;
 use crate::error::{ErrorVariant, Result as DnsResult};
 pub(crate) const NORD_ZONE: &str = "nord.";
 pub(crate) const NORD_ZONE_SUFFIX: &str = ".nord.";
+/// QCLASS matching every class
+pub(crate) const QCLASS_ANY: DnsClass = DnsClass(255);
 
 /// Zone is a portion of the DNS namespace that is managed by a specific
 /// organization or administrator.
@@ -149,6 +151,11 @@ impl NordZone {
 
     /// Resolve the local .nord request
     pub(crate) fn resolve_local_response(&self, query: &DnsQuery) -> ResponseKind {
+        // The zone has records in class IN only
+        if query.qclass != DnsClasses::IN && query.qclass != QCLASS_ANY {
+            return ResponseKind::NxDomain;
+        }
+
         if query.qtype == DnsTypes::SOA {
             return ResponseKind::SoaAnswer;
         }
