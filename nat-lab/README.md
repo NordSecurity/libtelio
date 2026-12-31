@@ -226,21 +226,21 @@ By default, [python.get_pytest_arguments()](run_local.py) excludes nat, windows,
 - Using just:
 
 ```bash
-just black && just isort && just autoflake
-just mypy && just pylint
+just python_checks
 ```
 
-- Without just (equivalents):
+- Without just (from the nat-lab directory):
 
 ```bash
-uv run black .
-uv run isort .
-uv run autoflake -r -i .
-uv run mypy .
-uv run pylint .
+uv run ruff format --check --diff .
+uv run ruff format --config pyproject.toml --check --diff ../ci
+uv run ruff check .
+uv run ty check .
 ```
 
-Configuration lives in [pyproject.toml](pyproject.toml) for black, isort, autoflake, mypy, pylint, and pytest.
+To apply formatting, use `just python_format true`, or run `uv run ruff format .` and `uv run ruff format --config pyproject.toml ../ci`.
+
+Configuration lives in [pyproject.toml](pyproject.toml) for Ruff, ty, and pytest.
 
 ## Dependency management
 
@@ -570,8 +570,8 @@ Configure your editor to use:
 
 ```bash
 uv run pytest -k test_direct_connection
-uv run mypy .
-uv run pylint .
+uv run ty check .
+uv run ruff check .
 ```
 
 - Some generated or vendored modules (e.g., [bin/grpc_protobuf/](bin/grpc_protobuf), 3rd-party utilities) may confuse static analyzers until you run “uv sync” and “uv run python3 natlab.py start” at least once (to generate stubs).

@@ -112,7 +112,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--nobuild", action="store_true", help="Don't build libtelio")
     parser.add_argument("--notests", action="store_true", help="Don't run tests")
     parser.add_argument(
-        "--notypecheck", action="store_true", help="Don't run typecheck, `mypy`"
+        "--notypecheck", action="store_true", help="Don't run typecheck, `ty`"
     )
     parser.add_argument("--reruns", type=int, default=0, help="Pass `reruns` to pytest")
     parser.add_argument("--count", type=int, default=1, help="Pass `count` to pytest")
@@ -199,7 +199,7 @@ def main() -> int:
             raise
 
     if not args.notypecheck:
-        run_command(["uv", "run", "mypy", "."])
+        run_command(["uv", "run", "ty", "check", "."])
 
     if not args.notests:
         _run_tests(args)

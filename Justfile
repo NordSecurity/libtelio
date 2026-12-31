@@ -54,38 +54,27 @@ deny: _deny-install
 # Run rust pre-push checks
 prepush: test clippy udeps unused deny python_checks format_markdown
 
-python_checks: black pylint isort mypy autoflake
+python_checks: python_format python_lint python_typecheck
 
-# Run the black python linter
 [working-directory: 'nat-lab']
-black fix="false":
+python_format fix="false":
     #!/usr/bin/env bash
     set -euxo pipefail
     if [[ {{fix}} == "true" ]]; then
-        uv run --isolated black --color . && uv run --isolated black --color ../ci
+        uv run --isolated ruff format .
+        uv run --isolated ruff format --config pyproject.toml ../ci
     else
-        uv run --isolated black --check --diff --color . && uv run --isolated black --check --diff --color ../ci
+        uv run --isolated ruff format --check --diff .
+        uv run --isolated ruff format --config pyproject.toml --check --diff ../ci
     fi
 
-# Run the pylint linter
 [working-directory: 'nat-lab']
-pylint:
-    uv run --isolated pylint -f colorized . --ignore telio_bindings.py
+python_lint:
+    uv run --isolated ruff check .
 
-# Run the isort linter
 [working-directory: 'nat-lab']
-isort:
-    uv run --isolated isort --check-only --diff .
-
-# Run mypy type checker
-[working-directory: 'nat-lab']
-mypy:
-    uv run --isolated mypy .
-
-# Run the autoflake linter
-[working-directory: 'nat-lab']
-autoflake:
-    uv run --isolated autoflake --quiet --check .
+python_typecheck:
+    uv run --isolated ty check .
 
 format_markdown fix="false":
     #!/usr/bin/env bash

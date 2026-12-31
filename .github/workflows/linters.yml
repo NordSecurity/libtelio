@@ -101,7 +101,7 @@ jobs:
       steps:
         - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         - run: cargo fmt -- --check --color always
-  python-format-black:
+  python-format:
       runs-on: ubuntu-24.04
       steps:
         - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -112,31 +112,7 @@ jobs:
           uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
           with:
             version: "0.10.7"
-        - run: just black
-  python-format-isort:
-      runs-on: ubuntu-24.04
-      steps:
-        - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2.0.0
-          with:
-            just-version: '1.38.0'
-        - name: Install uv
-          uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
-          with:
-            version: "0.10.7"
-        - run: just isort
-  python-format-autoflake:
-      runs-on: ubuntu-24.04
-      steps:
-        - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2.0.0
-          with:
-            just-version: '1.38.0'
-        - name: Install uv
-          uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
-          with:
-            version: "0.10.7"
-        - run: just autoflake
+        - run: just python_format
   python-lint:
       needs: uniffi-bindings
       runs-on: ubuntu-24.04
@@ -154,7 +130,7 @@ jobs:
           uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
           with:
             version: "0.10.7"
-        - run: just pylint
+        - run: just python_lint
   natlab-typecheck:
       needs: uniffi-bindings
       runs-on: ubuntu-24.04
@@ -173,7 +149,7 @@ jobs:
           uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
           with:
             version: "0.10.7"
-        - run: just mypy
+        - run: just python_typecheck
   unused-features:
     runs-on: ubuntu-22.04
     steps:
