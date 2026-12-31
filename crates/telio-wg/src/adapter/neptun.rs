@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use neptun::device::{tun::TunSocket, DeviceConfig, DeviceHandle};
+use neptun::noise::obfuscation::Obfuscation;
 use slog::{o, Drain};
 use slog_stdlog::StdLog;
 use std::net::{IpAddr, Ipv4Addr};
@@ -39,6 +40,7 @@ impl NepTUN {
         skt_buffer_size: Option<u32>,
         inter_thread_channel_size: Option<u32>,
         max_inter_thread_batched_pkts: Option<u32>,
+        obfuscation: Obfuscation,
     ) -> Result<Self, AdapterError> {
         use std::os::fd::RawFd;
 
@@ -73,6 +75,7 @@ impl NepTUN {
             skt_buffer_size: skt_buffer_size.map(|v| v as usize),
             inter_thread_channel_size: inter_thread_channel_size.map(|v| v as usize),
             max_inter_thread_batched_pkts: max_inter_thread_batched_pkts.map(|v| v as usize),
+            obfuscation,
         };
 
         let device = match tun {

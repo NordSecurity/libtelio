@@ -768,6 +768,10 @@ interface FeaturesDefaultsBuilder {
     [Self=ByArc]
     FeaturesDefaultsBuilder set_max_inter_thread_batched_pkts(u32 max_inter_thread_batched_pkts);
 
+    /// Set obfuscation of the WireGuard traffic, NepTUN only
+    [Self=ByArc]
+    FeaturesDefaultsBuilder set_obfuscation(Obfuscation obfuscation);
+
     [Self=ByArc]
     FeaturesDefaultsBuilder enable_error_notification_service();
 };
@@ -921,6 +925,16 @@ dictionary FeatureWireguard {
     u32? inter_thread_channel_size;
     /// Configurable socket buffer size for NepTUN
     u32? max_inter_thread_batched_pkts;
+    /// Obfuscation of the WireGuard traffic, NepTUN only. All peers must use the same mode
+    Obfuscation obfuscation;
+};
+
+/// Obfuscation of the WireGuard traffic
+enum Obfuscation {
+    /// Standard WireGuard packets
+    "Off",
+    /// The first 16 bytes of each packet are masked
+    "HeaderMask",
 };
 
 /// Configurable persistent keepalive periods for different types of peers

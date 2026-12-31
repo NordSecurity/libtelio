@@ -1,5 +1,5 @@
 use dns_parser::{self, Builder, QueryClass, QueryType, RData, ResponseCode};
-use neptun::noise::{Tunn, TunnResult};
+use neptun::noise::{obfuscation::Obfuscation, Tunn, TunnResult};
 use pnet_packet::{
     icmp::{echo_request::IcmpCodes, IcmpTypes, MutableIcmpPacket},
     icmpv6::{echo_request::Icmpv6Codes, Icmpv6Types, MutableIcmpv6Packet},
@@ -139,8 +139,16 @@ impl WGClient {
             client_socket,
             server_address,
             tunnel: Arc::new(Mutex::new(
-                Tunn::new(client_private_key, server_public_key, None, None, 0, None)
-                    .expect("Failed to create client tunnel"),
+                Tunn::new(
+                    client_private_key,
+                    server_public_key,
+                    None,
+                    None,
+                    0,
+                    None,
+                    Obfuscation::Off,
+                )
+                .expect("Failed to create client tunnel"),
             )),
         }
     }
@@ -172,7 +180,7 @@ impl WGClient {
             .expect("Failed to recv from server");
         match self.tunnel.lock().await.decapsulate(
             None,
-            &receiving_buffer[..bytes_read],
+            &mut receiving_buffer[..bytes_read],
             &mut sending_buffer,
         ) {
             TunnResult::WriteToNetwork(msg) => {
@@ -253,7 +261,7 @@ impl WGClient {
         let bytes_read = result.unwrap().expect("Failed to recv from server");
         match self.tunnel.lock().await.decapsulate(
             None,
-            &receiving_buffer[..bytes_read],
+            &mut receiving_buffer[..bytes_read],
             &mut sending_buffer,
         ) {
             TunnResult::WriteToTunnel(response, addr) => match addr {
@@ -619,8 +627,16 @@ async fn init_client_and_server(
     let client_public_key = PublicKey::from(&client_secret_key);
 
     let server_peer = Arc::new(Mutex::new(
-        Tunn::new(server_private_key, client_public_key, None, None, 0, None)
-            .expect("Failed to create server tunnel"),
+        Tunn::new(
+            server_private_key,
+            client_public_key,
+            None,
+            None,
+            0,
+            None,
+            Obfuscation::Off,
+        )
+        .expect("Failed to create server tunnel"),
     ));
 
     let client = WGClient::new(client_secret_key, server_public_key, server_address).await;

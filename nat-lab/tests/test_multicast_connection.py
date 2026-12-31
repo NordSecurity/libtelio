@@ -1,7 +1,7 @@
 import pytest
 from contextlib import AsyncExitStack
 from tests.helpers import setup_mesh_nodes, SetupParameters
-from tests.utils.bindings import default_features, TelioAdapterType
+from tests.utils.bindings import default_features, Obfuscation, TelioAdapterType
 from tests.utils.command_grepper import CommandGrepper
 from tests.utils.connection import ConnectionTag, Connection, TargetOS
 from tests.utils.multicast import MulticastClient, MulticastServer
@@ -21,11 +21,13 @@ NO_SUCH_ROUTE_MESSAGES = [
 def generate_setup_parameter_pair(
     cfg: List[Tuple[ConnectionTag, TelioAdapterType]],
 ) -> List[SetupParameters]:
+    only_neptun = all(adapter == TelioAdapterType.NEP_TUN for _, adapter in cfg)
+    obfuscation = Obfuscation.HEADER_MASK if only_neptun else Obfuscation.OFF
     return [
         SetupParameters(
             connection_tag=conn_tag,
             adapter_type_override=adapter_type,
-            features=default_features(enable_multicast=True),
+            features=default_features(enable_multicast=True, obfuscation=obfuscation),
         )
         for conn_tag, adapter_type in cfg
     ]

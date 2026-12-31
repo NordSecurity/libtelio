@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use ipnet::IpNet;
-use neptun::noise::{Tunn, TunnResult};
+use neptun::noise::{obfuscation::Obfuscation, Tunn, TunnResult};
 use std::{net::SocketAddr, time::Duration};
 use telio_crypto::{PublicKey, SecretKey};
 use telio_task::{
@@ -70,7 +70,11 @@ impl StarcastPeer {
     /// # Returns
     ///
     /// A new starcast virtual peer.
-    pub async fn start(channel: Chan<Vec<u8>>, ipv6: bool) -> Result<Self, Error> {
+    pub async fn start(
+        channel: Chan<Vec<u8>>,
+        ipv6: bool,
+        obfuscation: Obfuscation,
+    ) -> Result<Self, Error> {
         // Port 0 means the OS will dynamically allocate port.
         const TIMER_UPDATE_PERIOD: Duration = Duration::from_millis(250);
         let socket = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
@@ -90,6 +94,7 @@ impl StarcastPeer {
                 channel,
                 socket,
                 tunnel: None,
+                obfuscation,
                 wg_sock_addr: None,
                 wg_timer_tick_interval,
                 packets_present_in_tunnel: false,
@@ -172,6 +177,8 @@ struct State {
     wg_sock_addr: Option<SocketAddr>,
     /// WireGuard encryption tunnel for encapsulation/decapsulation of packets.
     tunnel: Option<Tunn>,
+    /// Obfuscation mode, must be the same as in the adapter.
+    obfuscation: Obfuscation,
     /// Flag indicating that there are packets in the encryption tunnel internal buffer that need to be processed
     /// before new packets can be received from the socket and decapsulated.
     packets_present_in_tunnel: bool,
@@ -199,6 +206,7 @@ impl State {
                 None,
                 0,
                 None,
+                self.obfuscation,
             )
             .map_err(Error::TunnNewFail)?,
         );
@@ -275,7 +283,7 @@ impl Runtime for State {
                     },
                     // Here we're handling the deferred decapsulation of handshake packets to avoid deadlocking.
                     _ = socket.writable(), if self.packets_present_in_tunnel => {
-                        match peer.decapsulate(None, &[], &mut *self.sending_buffer) {
+                        match peer.decapsulate(None, &mut [], &mut *self.sending_buffer) {
                             // Note that the handshake packet here is a slice pointing to the sending buffer.
                             TunnResult::WriteToNetwork(handshake_packet) => {
                                 if let Err(e) = socket.send_to(handshake_packet, wg_sock_addr).await {
@@ -302,7 +310,7 @@ impl Runtime for State {
                             Ok(bytes_read) => {
                                 match peer.decapsulate(
                                     None,
-                                    self.receiving_buffer.get(..bytes_read).unwrap_or(&[]),
+                                    self.receiving_buffer.get_mut(..bytes_read).unwrap_or_default(),
                                     &mut *self.sending_buffer,
                                 ) {
                                     // Handshake packets. See the comment above Tunn::decapsulate() for this case.
@@ -347,8 +355,14 @@ mod tests {
         let (chan_a, chan_a_internal) = Chan::pipe();
         let (mut chan_b, chan_b_internal) = Chan::pipe();
 
-        let starcast_vpeer_a = StarcastPeer::start(chan_a_internal, false).await.unwrap();
-        let starcast_vpeer_b = StarcastPeer::start(chan_b_internal, false).await.unwrap();
+        let starcast_vpeer_a =
+            StarcastPeer::start(chan_a_internal, false, Obfuscation::HeaderMaskAndPadding)
+                .await
+                .unwrap();
+        let starcast_vpeer_b =
+            StarcastPeer::start(chan_b_internal, false, Obfuscation::HeaderMaskAndPadding)
+                .await
+                .unwrap();
 
         let a_peer = starcast_vpeer_a.get_peer().await.unwrap();
         let b_peer = starcast_vpeer_b.get_peer().await.unwrap();

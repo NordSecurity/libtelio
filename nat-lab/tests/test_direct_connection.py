@@ -22,6 +22,7 @@ from tests.utils.bindings import (
     FeatureSkipUnresponsivePeers,
     FeatureEndpointProvidersOptimization,
     EndpointProvider,
+    Obfuscation,
     PathType,
     TelioAdapterType,
     NodeState,
@@ -48,11 +49,26 @@ DOCKER_UPNP_GW_1_IP = "10.0.254.5"
 DOCKER_UPNP_GW_2_IP = "10.0.254.12"
 
 
+def _supported_obfuscation(
+    clients: List[Tuple[ConnectionTag, List[EndpointProvider]]],
+) -> Obfuscation:
+    uses_plain_wg_stun_server = any(
+        EndpointProvider.STUN in providers for _, providers in clients
+    )
+    return Obfuscation.OFF if uses_plain_wg_stun_server else Obfuscation.HEADER_MASK
+
+
 def _generate_setup_parameters(
     clients: List[Tuple[ConnectionTag, List[EndpointProvider]]],
 ) -> List[SetupParameters]:
+    obfuscation = _supported_obfuscation(clients)
+
     def features(providers: list[EndpointProvider]) -> Features:
-        features = default_features(enable_direct=True, enable_nurse=True)
+        features = default_features(
+            enable_direct=True,
+            enable_nurse=True,
+            obfuscation=obfuscation,
+        )
         assert features.direct
         features.direct.providers = providers
         features.wireguard.persistent_keepalive.direct = 10

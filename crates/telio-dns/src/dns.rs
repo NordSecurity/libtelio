@@ -5,7 +5,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use ipnet::IpNet;
-use neptun::noise::Tunn;
+use neptun::noise::{obfuscation::Obfuscation, Tunn};
 use std::net::IpAddr;
 use std::{net::SocketAddr, sync::Arc};
 use telio_crypto::{PublicKey, SecretKey};
@@ -60,6 +60,7 @@ pub struct LocalDnsResolver {
     secret_key: SecretKey,
     peer: Arc<Mutex<Tunn>>,
     socket_port: u16,
+    obfuscation: Obfuscation,
     nameserver: Arc<RwLock<LocalNameServer>>,
     /// Controls if it is allowed to reconfigure DNS peer when exit node is
     /// (dis)connected.
@@ -73,6 +74,7 @@ impl LocalDnsResolver {
         forward_ips: &[IpAddr],
         tun: Option<&Tun>,
         dns_features: &FeatureDns,
+        obfuscation: Obfuscation,
     ) -> Result<Self> {
         let socket = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
             .await
@@ -111,10 +113,12 @@ impl LocalDnsResolver {
                     None,
                     0,
                     None,
+                    obfuscation,
                 )
                 .map_err(|e| ErrorVariant::CreateTunnel(e.to_string()))?,
             )),
             socket_port,
+            obfuscation,
             nameserver,
             auto_switch_ips,
         })
@@ -198,6 +202,7 @@ impl DnsResolver for LocalDnsResolver {
             None,
             0,
             None,
+            self.obfuscation,
         ) {
             Ok(peer) => peer,
             Err(err) => {
@@ -222,6 +227,7 @@ mod tests {
             &[],
             None,
             &FeatureDns::default(),
+            Obfuscation::Off,
         )
         .await
         .unwrap();
@@ -243,6 +249,7 @@ mod tests {
             &[],
             None,
             &FeatureDns::default(),
+            Obfuscation::Off,
         )
         .await
         .unwrap();
@@ -262,6 +269,7 @@ mod tests {
             &[],
             None,
             &FeatureDns::default(),
+            Obfuscation::Off,
         )
         .await
         .unwrap();

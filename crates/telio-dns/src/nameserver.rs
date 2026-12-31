@@ -238,7 +238,7 @@ impl LocalNameServer {
 
                     let res = peer.lock().await.decapsulate(
                         None,
-                        receiving_buffer.get(..bytes_read).unwrap_or_default(),
+                        receiving_buffer.get_mut(..bytes_read).unwrap_or_default(),
                         &mut tunn_buffer,
                     );
                     match res {
@@ -250,7 +250,7 @@ impl LocalNameServer {
                             };
 
                             while let TunnResult::WriteToNetwork(empty) =
-                                peer.lock().await.decapsulate(None, &[], &mut tunn_buffer)
+                                peer.lock().await.decapsulate(None, &mut [], &mut tunn_buffer)
                             {
                                 if let Err(e) = socket.send_to(empty, sender_addr).await {
                                     telio_log_warn!("[DNS] Failed to send handshake packet: {:?}", e);

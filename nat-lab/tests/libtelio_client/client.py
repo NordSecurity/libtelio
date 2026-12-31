@@ -20,6 +20,7 @@ from tests.utils import asyncio_util
 from tests.utils.bindings import (
     Config,
     Features,
+    Obfuscation,
     Server,
     StartConfig,
     TelioAdapterType,
@@ -43,6 +44,7 @@ from typing import AsyncIterator, List, Optional
 
 DEVICE_STOP_TIMEOUT = 30
 COVERAGE_EXIT_TIMEOUT = 10
+OBFUSCATION_ON_LOG = "Obfuscation: HeaderMask"
 
 
 class Client:
@@ -329,6 +331,9 @@ class Client:
                 adapter=self._adapter_type,
                 name=self.get_router().get_interface_name(),
             )
+
+        if self._telio_features.wireguard.obfuscation != Obfuscation.OFF:
+            await self.log.wait_for(OBFUSCATION_ON_LOG)
 
     async def simple_start(self):
         await self._start_adapter()

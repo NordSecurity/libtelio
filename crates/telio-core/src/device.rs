@@ -94,7 +94,7 @@ use telio_model::{
     config::{Config, Peer, PeerBase, Server as DerpServer},
     constants::{VPN_EXTERNAL_IPV4, VPN_INTERNAL_IPV4},
     event::{Event, Set},
-    features::{FeaturePersistentKeepalive, Features, PathType},
+    features::{FeaturePersistentKeepalive, Features, Obfuscation, PathType},
     mesh::{ExitNode, LinkState, Node, NodeState},
     tp_lite_stats::{DnsRedirect, TpLiteStatsCallback, TpLiteStatsOptions},
     validation::validate_nickname,
@@ -1197,6 +1197,13 @@ impl MeshnetEntities {
     }
 }
 
+fn neptun_obfuscation(features: &Features) -> neptun::noise::obfuscation::Obfuscation {
+    match features.wireguard.obfuscation {
+        Obfuscation::Off => neptun::noise::obfuscation::Obfuscation::Off,
+        Obfuscation::HeaderMask => neptun::noise::obfuscation::Obfuscation::HeaderMaskAndPadding,
+    }
+}
+
 impl Runtime {
     async fn start(
         libtelio_wide_event_publisher: Tx<Box<Event>>,
@@ -1204,6 +1211,8 @@ impl Runtime {
         features: Features,
         protect: Option<Arc<dyn Protector>>,
     ) -> Result<Self> {
+        let features = Runtime::sanitize_obfuscation(features, &config.adapter);
+
         #[cfg(feature = "enable_firewall")]
         let firewall = features
             .firewall
@@ -1365,6 +1374,7 @@ impl Runtime {
                         skt_buffer_size : Runtime::sanitize_neptun_config(features.wireguard.skt_buffer_size, config.adapter.clone()),
                         inter_thread_channel_size : Runtime::sanitize_neptun_config(features.wireguard.inter_thread_channel_size, config.adapter.clone()),
                         max_inter_thread_batched_pkts : Runtime::sanitize_neptun_config(features.wireguard.max_inter_thread_batched_pkts, config.adapter.clone()),
+                        obfuscation: neptun_obfuscation(&features),
                     },
                     link_detection,
                     Duration::from_millis(features.wireguard.polling.wireguard_polling_period.into()),
@@ -1396,6 +1406,7 @@ impl Runtime {
                             skt_buffer_size: features.wireguard.skt_buffer_size,
                             inter_thread_channel_size: features.wireguard.inter_thread_channel_size,
                             max_inter_thread_batched_pkts: features.wireguard.max_inter_thread_batched_pkts,
+                            obfuscation: neptun_obfuscation(&features),
                         }
                     ).await;
 
@@ -1800,7 +1811,14 @@ impl Runtime {
         }
 
         let (chan_transport, chan_peer) = Chan::pipe();
-        let virtual_peer = Arc::new(StarcastPeer::start(chan_peer, self.features.ipv6).await?);
+        let virtual_peer = Arc::new(
+            StarcastPeer::start(
+                chan_peer,
+                self.features.ipv6,
+                neptun_obfuscation(&self.features),
+            )
+            .await?,
+        );
 
         let meshnet_ip = self
             .requested_state
@@ -2033,6 +2051,7 @@ impl Runtime {
                     upstream_dns_servers,
                     dns_entity.virtual_host_tun_fd.as_ref(),
                     &self.features.dns,
+                    neptun_obfuscation(&self.features),
                 )
                 .await
                 .map_err(ErrorVariant::DnsResolverError)?;
@@ -2772,6 +2791,14 @@ impl Runtime {
         } else {
             self.last_transmitted_event.insert(node.public_key, node);
         }
+    }
+
+    fn sanitize_obfuscation(mut features: Features, adapter: &AdapterType) -> Features {
+        if *adapter != AdapterType::NepTUN && features.wireguard.obfuscation != Obfuscation::Off {
+            telio_log_warn!("Obfuscation works only with NepTUN, turning it off");
+            features.wireguard.obfuscation = Obfuscation::Off;
+        }
+        features
     }
 
     fn sanitize_neptun_config(config_param: Option<u32>, adapter: AdapterType) -> Option<u32> {

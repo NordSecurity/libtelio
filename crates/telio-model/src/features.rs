@@ -97,6 +97,21 @@ pub struct FeatureWireguard {
     /// Configurable socket buffer size for NepTUN
     #[serde(default)]
     pub max_inter_thread_batched_pkts: Option<u32>,
+    /// Obfuscation of the WireGuard traffic, NepTUN only. All peers must use the same mode
+    #[serde(default)]
+    pub obfuscation: Obfuscation,
+}
+
+/// Obfuscation of the WireGuard traffic
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(test, derive(proptest_derive::Arbitrary))]
+pub enum Obfuscation {
+    /// Standard WireGuard packets
+    #[default]
+    Off,
+    /// The first 16 bytes of each packet are masked
+    HeaderMask,
 }
 
 impl FeatureWireguard {
@@ -710,7 +725,8 @@ mod tests {
                 "enable_wg_nt_guid_rotation": true,
                 "skt_buffer_size": 123456,
                 "inter_thread_channel_size": 123456,
-                "max_inter_thread_batched_pkts": 123456
+                "max_inter_thread_batched_pkts": 123456,
+                "obfuscation": "header-mask"
             },
             "nurse": {
                 "heartbeat_interval": 5,
@@ -811,6 +827,7 @@ mod tests {
                         skt_buffer_size: Some(123456),
                         inter_thread_channel_size: Some(123456),
                         max_inter_thread_batched_pkts: Some(123456),
+                        obfuscation: Obfuscation::HeaderMask,
                     },
                     nurse: Some(FeatureNurse {
                         heartbeat_interval: 5,

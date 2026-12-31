@@ -9,7 +9,7 @@ use base64::{prelude::BASE64_STANDARD, Engine};
 use blake2::Digest;
 use byteorder::{LittleEndian, ReadBytesExt};
 use hmac::{KeyInit, Mac};
-use neptun::noise;
+use neptun::noise::{self, obfuscation::Obfuscation};
 use pnet_packet::{
     icmp::IcmpPacket,
     ip::{self, IpNextHeaderProtocols},
@@ -166,7 +166,7 @@ pub async fn fetch_keys(
     let ciphertext = loop {
         let len = sock.recv(&mut recvbuf).await?;
         #[allow(clippy::indexing_slicing)]
-        let pkg = &recvbuf[..len];
+        let pkg = &mut recvbuf[..len];
 
         telio_log_debug!("Received packet of size {}", pkg.len());
 
@@ -287,6 +287,7 @@ async fn handshake(
         None,
         0,
         None,
+        Obfuscation::Off,
     )?;
 
     let mut pkgbuf = [0u8; 2048];
@@ -304,7 +305,7 @@ async fn handshake(
     // The response should be 92, so the buffer is sufficient
     let len = sock.recv(&mut pkgbuf).await?;
     #[allow(clippy::indexing_slicing)]
-    let pkg = &pkgbuf[..len];
+    let pkg = &mut pkgbuf[..len];
 
     telio_log_debug!("Handshake response received");
 
