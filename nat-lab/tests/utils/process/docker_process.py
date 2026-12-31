@@ -81,7 +81,8 @@ class DockerProcess(Process):
             raise
         if self._execute is None:
             return self
-        async with self._execute.start() as exe_stream:
+        # aiodocker's __aexit__ annotations incorrectly exclude None.
+        async with self._execute.start() as exe_stream:  # ty: ignore[invalid-context-manager]
             self._stream = exe_stream
             self._stdin_ready.set()
             try:

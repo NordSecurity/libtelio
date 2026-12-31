@@ -1,3 +1,4 @@
+import async_timeout
 import asyncio
 import hashlib
 import pytest
@@ -196,7 +197,7 @@ class HiddenWgNtDll:
 async def restore_dll_after_first_failed_attempt(
     client: Client, dll: HiddenWgNtDll
 ) -> None:
-    async with asyncio.timeout(FIRST_ADAPTER_CREATION_ATTEMPT_TIMEOUT_S):
+    async with async_timeout.timeout(FIRST_ADAPTER_CREATION_ATTEMPT_TIMEOUT_S):
         while not client.is_proxy_ready():
             await asyncio.sleep(PROXY_READY_POLL_INTERVAL_S)
         log.info(

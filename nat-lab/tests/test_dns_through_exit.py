@@ -123,7 +123,7 @@ async def test_dns_through_exit(
         alpha_info[0] == IPStack.IPv6 and exit_info[0] == IPStack.IPv4
     ):
         # Incompatible configurations
-        pytest.skip()
+        pytest.skip()  # ty: ignore[invalid-argument-type]  # pytest callable stub
 
     dns_server_address_exit = (
         config.LIBTELIO_DNS_IPV4

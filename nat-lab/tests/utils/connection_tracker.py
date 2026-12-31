@@ -137,7 +137,7 @@ class ConnTrackerEventsValidator:
     """
 
     def find_conntracker_violations(
-        self, _: List[ConntrackerEvent]
+        self, events: List[ConntrackerEvent]
     ) -> Optional[ConnTrackerViolation]:
         raise NotImplementedError("Not implemented error")
 

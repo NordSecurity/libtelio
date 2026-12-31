@@ -44,7 +44,8 @@ def _cancel_all_tasks(loop: asyncio.AbstractEventLoop):
 
 @pytest.fixture(scope="function")
 def event_loop():
-    loop = asyncio.get_event_loop_policy().new_event_loop()
+    # Preserve the configured policy on supported Python versions, including 3.10.
+    loop = asyncio.get_event_loop_policy().new_event_loop()  # ty: ignore[deprecated]
     try:
         yield loop
     finally:

@@ -1,5 +1,5 @@
 import re
-from scapy.all import DNS, DNSQR
+from scapy.layers.dns import DNS, DNSQR
 from tests.config import LIBTELIO_DNS_IPV4
 from tests.utils.connection import Connection
 from tests.utils.logger import log

@@ -1,4 +1,4 @@
-# mypy: ignore-errors
+# ty: ignore[missing-union-attribute]
 # isort: off
 # Import order matters: LLVM_PROFILE_FILE must be set before telio_bindings loads libtelio.
 import os

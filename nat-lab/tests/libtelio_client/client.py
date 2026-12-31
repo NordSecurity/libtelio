@@ -1,3 +1,4 @@
+import async_timeout
 import asyncio
 import os
 import platform
@@ -132,7 +133,7 @@ class Client:
         self,
         meshnet_config: Optional[Config] = None,
         enable_perf: Optional[bool] = False,
-    ) -> AsyncGenerator["Client"]:
+    ) -> AsyncGenerator["Client", None]:
         async def on_stdout(stdout: str) -> None:
             supress_print_list = [
                 "- no login.",
@@ -265,7 +266,7 @@ class Client:
                     self._node.name,
                 )
                 try:
-                    async with asyncio.timeout(DEVICE_STOP_TIMEOUT):
+                    async with async_timeout.timeout(DEVICE_STOP_TIMEOUT):
                         await self.stop_device()
                         self._quit = True
                 except Exception as e:  # pylint: disable=broad-exception-caught

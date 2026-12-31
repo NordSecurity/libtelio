@@ -449,12 +449,9 @@ def _bare_ip_ethertype(raw: bytes) -> Optional[int]:
 
 def _merge_windows_pcaps_sync(segment_paths: list[str], out_path: str) -> None:
     # scapy is only needed on the Windows capture path; import lazily.
-    from scapy.all import (  # pylint: disable=import-outside-toplevel
-        TCP,
-        Ether,
-        PcapReader,
-        PcapWriter,
-    )
+    from scapy.all import PcapReader, PcapWriter  # pylint: disable=import-outside-toplevel
+    from scapy.layers.inet import TCP  # pylint: disable=import-outside-toplevel
+    from scapy.layers.l2 import Ether  # pylint: disable=import-outside-toplevel
 
     synthetic_l2 = b"\x00" * 12  # zeroed dst+src MAC for wrapped bare-IP packets
     tmp_path = f"{out_path}.merge"

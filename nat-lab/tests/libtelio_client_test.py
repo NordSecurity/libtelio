@@ -12,7 +12,7 @@ class _StubNode:
 
 
 def test_allowlist_registered_after_client_start_is_visible():
-    client = Client(_StubConnection(), _StubNode())  # type: ignore[arg-type]
+    client = Client(_StubConnection(), _StubNode())  # ty: ignore[invalid-argument-type]  # Intentional test doubles.
 
     captured = client._allowed_errors  # pylint: disable=protected-access
     assert not captured
@@ -23,8 +23,8 @@ def test_allowlist_registered_after_client_start_is_visible():
 
 
 def test_allowlists_are_isolated_between_clients():
-    first = Client(_StubConnection(), _StubNode())  # type: ignore[arg-type]
-    second = Client(_StubConnection(), _StubNode())  # type: ignore[arg-type]
+    first = Client(_StubConnection(), _StubNode())  # ty: ignore[invalid-argument-type]  # Intentional test doubles.
+    second = Client(_StubConnection(), _StubNode())  # ty: ignore[invalid-argument-type]  # Intentional test doubles.
 
     first.allow_errors(["neptun::device.*Fatal read error"])
     assert not second._allowed_errors  # pylint: disable=protected-access

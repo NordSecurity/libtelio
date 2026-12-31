@@ -1,3 +1,4 @@
+import async_timeout
 import asyncio
 import pytest
 import re
@@ -62,7 +63,7 @@ async def get_interface_state(client_conn, client) -> AdapterState | None:
 async def wait_for_interface_state(client_conn, client, expected: AdapterState) -> None:
     actual: AdapterState | None = None
     # Single timeout for the whole wait, also bounds a hanging read
-    state_timeout = asyncio.timeout(STATE_TIMEOUT_S)
+    state_timeout = async_timeout.timeout(STATE_TIMEOUT_S)
 
     try:
         async with state_timeout:
@@ -72,8 +73,8 @@ async def wait_for_interface_state(client_conn, client, expected: AdapterState) 
                     return
                 log.debug("Adapter state: expected %s, got %s", expected, actual)
                 await asyncio.sleep(STATE_POLL_INTERVAL_S)
-    except TimeoutError:
-        if not state_timeout.expired():
+    except (asyncio.TimeoutError, TimeoutError):
+        if not state_timeout.expired:
             raise
         raise AssertionError(
             f"Adapter did not reach state {expected} within {STATE_TIMEOUT_S} s,"

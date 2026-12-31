@@ -197,7 +197,9 @@ class Node:
     def __str__(self):
         node_dict = vars(self).copy()
         node_dict["firewall_rules"] = {
-            key: rule.to_dict() if hasattr(rule, "to_dict") else str(rule)
+            key: to_dict()
+            if callable(to_dict := getattr(rule, "to_dict", None))
+            else str(rule)
             for key, rule in self.firewall_rules.items()
         }
         node_dict["ip_stack"] = (

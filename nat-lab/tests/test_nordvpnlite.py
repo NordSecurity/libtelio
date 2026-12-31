@@ -434,7 +434,7 @@ async def test_nordvpnlite_reload_no_config_change() -> None:
                         str(nordvpnlite.config.paths.daemon_log),
                     ]
                 ).execute()
-                pytest.fail("Daemon restarted after reload with unchanged config")
+                pytest.fail("Daemon restarted after reload with unchanged config")  # ty: ignore[invalid-argument-type]  # pytest callable stub
             except ProcessExecError:
                 pass  # Expected: restart message absent
 
@@ -475,7 +475,7 @@ async def test_nordvpnlite_config_created(
                 await nordvpnlite.execute_command(
                     ["start", "--config-file", str(config_path)]
                 )
-            pytest.fail("Start should not succeed with default config")
+            pytest.fail("Start should not succeed with default config")  # ty: ignore[invalid-argument-type]  # pytest callable stub
         except ProcessExecError as exc:
             assert str(config_path) in exc.stdout, "Config path not mentioned in stdout"
             assert "creating default config" in exc.stdout

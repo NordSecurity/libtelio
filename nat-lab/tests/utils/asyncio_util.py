@@ -4,7 +4,9 @@ from typing import AsyncGenerator, Coroutine, List, Union
 
 
 @asynccontextmanager
-async def run_async_context(coroutine: Union[Coroutine, Future]) -> AsyncGenerator[Task]:
+async def run_async_context(
+    coroutine: Union[Coroutine, Future],
+) -> AsyncGenerator[Task]:
     future = ensure_future(coroutine)
     try:
         yield future
