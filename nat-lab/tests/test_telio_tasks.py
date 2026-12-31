@@ -1,12 +1,12 @@
 import asyncio
 import pytest
-from tests.helpers import SetupParameters, Environment
+from tests.helpers import Environment, SetupParameters
 from tests.utils.bindings import (
-    FeatureQoS,
-    FeatureExitDns,
-    FeatureDns,
-    FeatureSkipUnresponsivePeers,
     EndpointProvider,
+    FeatureDns,
+    FeatureExitDns,
+    FeatureQoS,
+    FeatureSkipUnresponsivePeers,
     RttType,
     default_features,
 )

@@ -1,9 +1,9 @@
 import re
 from .linux_router import (
-    LinuxRouter,
-    ROUTING_TABLE_ID,
     FWMARK_VALUE,
+    ROUTING_TABLE_ID,
     VPN_TABLE_V4_NETWORKS,
+    LinuxRouter,
 )
 from .router import IPStack
 from tests import config
@@ -37,9 +37,9 @@ class AndroidRouter(LinuxRouter):
     android kernel has no ip6tables nat table). LLT-4141."""
 
     def __init__(self, connection: Connection, ip_stack: IPStack) -> None:
-        assert (
-            ip_stack == IPStack.IPv4
-        ), "AndroidRouter is IPv4-only (android has no ip6tables nat table)"
+        assert ip_stack == IPStack.IPv4, (
+            "AndroidRouter is IPv4-only (android has no ip6tables nat table)"
+        )
         super().__init__(connection, ip_stack)
         self._policy_rule_added = False
         self._meshnet_route_created = False
@@ -90,9 +90,9 @@ class AndroidRouter(LinuxRouter):
             via = re.search(r"\bvia (\S+)", proc.get_stdout())
             dev = re.search(r"\bdev (\S+)", proc.get_stdout())
             assert dev, f"no physical route to VPN server: {proc.get_stdout()}"
-            assert (
-                dev.group(1) != self._interface_name
-            ), f"physical route to VPN server resolved to the tunnel: {proc.get_stdout()}"
+            assert dev.group(1) != self._interface_name, (
+                f"physical route to VPN server resolved to the tunnel: {proc.get_stdout()}"
+            )
             hop = ["via", via.group(1)] if via else []
             self._physical_hop = hop + ["dev", dev.group(1)]
 

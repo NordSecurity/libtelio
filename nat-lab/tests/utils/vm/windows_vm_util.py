@@ -1,10 +1,10 @@
 import asyncssh
 import os
 from tests.config import (
-    WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY,
-    get_root_path,
     LIBTELIO_BINARY_PATH_WINDOWS_VM,
     UNIFFI_PATH_WINDOWS_VM,
+    WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY,
+    get_root_path,
 )
 from tests.utils.connection import Connection
 from tests.utils.logger import log
@@ -40,8 +40,10 @@ async def _copy_file_with_progress_handler(
         await asyncssh.scp(
             get_root_path(src),
             (ssh_connection, dst),
-            progress_handler=lambda srcpath, dsthpath, bytes_copied, total: _file_copy_progress_handler(
-                srcpath, dsthpath, bytes_copied, total, file_copy_progress_buffer
+            progress_handler=lambda srcpath, dsthpath, bytes_copied, total: (
+                _file_copy_progress_handler(
+                    srcpath, dsthpath, bytes_copied, total, file_copy_progress_buffer
+                )
             ),
         )
         log.info("Copy succeeded")

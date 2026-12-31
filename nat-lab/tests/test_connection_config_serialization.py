@@ -5,8 +5,8 @@ import pytest
 import tests.uniffi.telio_bindings as libtelio
 from tests.uniffi.serialization import init_serialization
 from tests.uniffi.telio_bindings import (
-    VpnConnectionConfigBuilder,
     MeshnetConnectionConfigBuilder,
+    VpnConnectionConfigBuilder,
 )
 
 # Call directly so tests run without Docker / TELIO_BIN_PROFILE.
@@ -73,7 +73,8 @@ def test_vpn_call_log_contains_all_chained_methods():
         .force_pq()
         .build()
     )
-    method_names = [entry[0] for entry in config._call_log]  # type: ignore[attr-defined]  # pylint: disable=protected-access,no-member
+    # The serialization patch attaches this attribute dynamically.
+    method_names = [entry[0] for entry in config._call_log]  # ty: ignore[missing-attribute]  # pylint: disable=protected-access,no-member
     assert method_names == [
         "VpnConnectionConfigBuilder",
         "with_identifier",

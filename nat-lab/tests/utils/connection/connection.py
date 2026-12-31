@@ -113,7 +113,6 @@ class Connection(ABC):
 
     @target_os.setter
     def target_os(self, target_os: TargetOS) -> None:
-        assert self.target_os
         self._target_os = target_os
 
     @property
@@ -122,7 +121,6 @@ class Connection(ABC):
 
     @tag.setter
     def tag(self, tag: ConnectionTag) -> None:
-        assert tag
         self._tag = tag
 
     @abstractmethod

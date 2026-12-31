@@ -13,15 +13,15 @@ from tests.config import (
 )
 from tests.helpers import setup_connections
 from tests.nordvpnlite import (
-    Config,
-    NordVpnLite,
-    ConfigPresetName,
     CONFIG_PRESETS,
+    Config,
+    ConfigPresetName,
     InterfaceConfig,
+    NordVpnLite,
     NordVpnLiteConfig,
+    Paths,
     VPNConfig,
     VPNServer,
-    Paths,
 )
 from tests.test_pq import inspect_preshared_key
 from tests.utils import stun
@@ -163,9 +163,9 @@ async def test_nordvpnlite_log_file_permissions(no_detach: bool) -> None:
         proc = await connection.create_process(["stat", "-c", '"%a"', file]).execute()
         stdout = proc.get_stdout()
         actual = stdout.replace('"', "")
-        assert (
-            actual == expected
-        ), f"Wrong permissions for file {file}. Expected {expected}, got {actual}"
+        assert actual == expected, (
+            f"Wrong permissions for file {file}. Expected {expected}, got {actual}"
+        )
 
     async with AsyncExitStack() as exit_stack:
         connection = (
@@ -228,9 +228,9 @@ async def test_nordvpnlite_vpn_connection(config: NordVpnLiteConfig) -> None:
 
             await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
             ip = await stun.get(nordvpnlite.connection, STUN_SERVER)
-            assert (
-                ip == WG_SERVER["ipv4"]
-            ), f"wrong public IP when connected to VPN {ip}"
+            assert ip == WG_SERVER["ipv4"], (
+                f"wrong public IP when connected to VPN {ip}"
+            )
 
 
 @pytest.mark.parametrize(
@@ -275,9 +275,9 @@ async def test_nordvpnlite_killswitch(
             await query_dns(
                 nordvpnlite.connection, "google.com", dns_server=DNS_SERVER_1_IP
             )
-            assert (
-                await check_markers_in_tcpdump()
-            ), "expected markers not found in tcpdump output"
+            assert await check_markers_in_tcpdump(), (
+                "expected markers not found in tcpdump output"
+            )
 
             async with nordvpnlite.start():
                 await nordvpnlite.wait_for_vpn_connecting_state()
@@ -308,9 +308,9 @@ async def test_nordvpnlite_killswitch(
                             assert False, "tcpdump output was not empty"
                         await asyncio.sleep(0.5)
                 else:
-                    assert await check_markers_in_tcpdump(
-                        before
-                    ), "expected markers not found in tcpdump output"
+                    assert await check_markers_in_tcpdump(before), (
+                        "expected markers not found in tcpdump output"
+                    )
 
                 nordvpnlite.config.config_data.vpn = VPNConfig(country="pl")
                 await nordvpnlite.save_config()
@@ -319,9 +319,9 @@ async def test_nordvpnlite_killswitch(
 
                 await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
                 ip = await stun.get(nordvpnlite.connection, STUN_SERVER)
-                assert (
-                    ip == WG_SERVER["ipv4"]
-                ), f"wrong public IP when connected to VPN {ip}"
+                assert ip == WG_SERVER["ipv4"], (
+                    f"wrong public IP when connected to VPN {ip}"
+                )
 
 
 @pytest.mark.parametrize(
@@ -355,9 +355,9 @@ async def test_nordvpnlite_vpn_country_connection(
                     else (WG_SERVER_2["ipv4"], "de1263.nordvpn.com")
                 )
 
-                assert (
-                    ip == expected_server_ip
-                ), f"wrong public IP when connected to VPN {ip}"
+                assert ip == expected_server_ip, (
+                    f"wrong public IP when connected to VPN {ip}"
+                )
                 assert expected_hostname in report, report
             else:
                 assert ip in [
@@ -400,9 +400,9 @@ async def test_nordvpnlite_reload_country_change() -> None:
             await nordvpnlite.wait_for_vpn_connected_state()
 
             ip = await stun.get(nordvpnlite.connection, STUN_SERVER)
-            assert (
-                ip == WG_SERVER_2["ipv4"]
-            ), f"Expected DE server IP after reload, got {ip}"
+            assert ip == WG_SERVER_2["ipv4"], (
+                f"Expected DE server IP after reload, got {ip}"
+            )
             report = await nordvpnlite.get_status()
             assert "de1263.nordvpn.com" in report, report
 
@@ -418,9 +418,9 @@ async def test_nordvpnlite_reload_no_config_change() -> None:
 
             # Trigger reload without modifying the config file on disk
             stdout, stderr = await nordvpnlite.execute_command(["reload"])
-            assert (
-                "Command executed successfully" in stdout
-            ), f"Reload command failed: stdout={stdout!r}, stderr={stderr!r}"
+            assert "Command executed successfully" in stdout, (
+                f"Reload command failed: stdout={stdout!r}, stderr={stderr!r}"
+            )
 
             # Force filesystem sync to ensure logs are flushed to disk before checking
             await nordvpnlite.connection.create_process(["sync"]).execute()
@@ -434,14 +434,14 @@ async def test_nordvpnlite_reload_no_config_change() -> None:
                         str(nordvpnlite.config.paths.daemon_log),
                     ]
                 ).execute()
-                pytest.fail("Daemon restarted after reload with unchanged config")
+                pytest.fail("Daemon restarted after reload with unchanged config")  # ty: ignore[invalid-argument-type]  # pytest callable stub
             except ProcessExecError:
                 pass  # Expected: restart message absent
 
             # Daemon must still be alive after the no-op reload
-            assert (
-                await nordvpnlite.is_alive()
-            ), "Daemon is no longer alive after no-op reload"
+            assert await nordvpnlite.is_alive(), (
+                "Daemon is no longer alive after no-op reload"
+            )
 
 
 @pytest.mark.parametrize(
@@ -475,14 +475,14 @@ async def test_nordvpnlite_config_created(
                 await nordvpnlite.execute_command(
                     ["start", "--config-file", str(config_path)]
                 )
-            pytest.fail("Start should not succeed with default config")
+            pytest.fail("Start should not succeed with default config")  # ty: ignore[invalid-argument-type]  # pytest callable stub
         except ProcessExecError as exc:
             assert str(config_path) in exc.stdout, "Config path not mentioned in stdout"
             assert "creating default config" in exc.stdout
             assert "InvalidConfigToken" in exc.stderr
-            assert await nordvpnlite.config_exists(
-                config_path
-            ), "Default config was not created"
+            assert await nordvpnlite.config_exists(config_path), (
+                "Default config was not created"
+            )
         finally:
             await nordvpnlite.remove_config(config_path)
 
@@ -523,9 +523,9 @@ async def test_nordvpnlite_pq_vpn_connection(config_provider: str) -> None:
             await ping(nordvpnlite.connection, PHOTO_ALBUM_IP)
 
             ip = await stun.get(nordvpnlite.connection, STUN_SERVER)
-            assert (
-                ip == NLX_SERVER["ipv4"]
-            ), f"wrong public IP when connected to PQ VPN {ip}"
+            assert ip == NLX_SERVER["ipv4"], (
+                f"wrong public IP when connected to PQ VPN {ip}"
+            )
 
             # Confirm the PQ handshake actually took place by inspecting the
             # preshared-key slot on the NLX server side — a plain WireGuard

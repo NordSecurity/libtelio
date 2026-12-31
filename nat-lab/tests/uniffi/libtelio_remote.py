@@ -1,4 +1,4 @@
-# mypy: ignore-errors
+# ty: ignore[missing-union-attribute]
 # isort: off
 # Import order matters: LLVM_PROFILE_FILE must be set before telio_bindings loads libtelio.
 import os
@@ -12,8 +12,8 @@ if "--coverage-profile" in sys.argv:
 # pylint: disable=wrong-import-position
 import datetime
 import faulthandler
-import Pyro5.api  # type: ignore
-import Pyro5.server  # type: ignore
+import Pyro5.api
+import Pyro5.server
 import shutil
 import socket
 import struct

@@ -1,13 +1,13 @@
 import asyncio
 import random
-from .router import Router, IPProto, IPStack
+from .router import IPProto, IPStack, Router
 from contextlib import asynccontextmanager
 from tests.config import LIBTELIO_IPV6_WG_SUBNET
 from tests.utils.command_grepper import CommandGrepper
 from tests.utils.connection import Connection
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError
-from typing import AsyncIterator, List, Optional
+from typing import AsyncGenerator, List, Optional
 
 NETSH_DEFAULT_RETRIES = 2
 NETSH_DEFAULT_MAX_TOTAL_TIME_S = 15.0
@@ -424,36 +424,41 @@ class WindowsRouter(Router):
 
     @asynccontextmanager
     async def disable_path(
-        self, address: str  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        address: str,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def break_tcp_conn_to_host(
-        self, address: str  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        address: str,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def break_udp_conn_to_host(
-        self, address: str  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        address: str,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def block_udp_port(
-        self, port: int  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        port: int,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def block_tcp_port(
-        self, port: int  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        port: int,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
-    async def reset_upnpd(self) -> AsyncIterator:
+    async def reset_upnpd(self) -> AsyncGenerator:
         yield
 
     def set_interface_name(self, new_interface_name: str) -> None:

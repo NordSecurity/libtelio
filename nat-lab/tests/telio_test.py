@@ -2,16 +2,16 @@ import asyncio
 import copy
 import pytest
 import time
-from tests.libtelio_client import Runtime, Events, WontHappenError
-from tests.utils.asyncio_util import run_async_contexts, run_async_context
+from tests.libtelio_client import Events, Runtime, WontHappenError
+from tests.utils.asyncio_util import run_async_context, run_async_contexts
 from tests.utils.bindings import (
     Cipher,
+    Event,
     NodeState,
-    RelayState,
     PathType,
+    RelayState,
     Server,
     telio_node,
-    Event,
 )
 
 

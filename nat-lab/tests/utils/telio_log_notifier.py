@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from tests.utils.connection import Connection, TargetOS
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process
-from typing import AsyncIterator
+from typing import AsyncGenerator
 
 
 class TelioLogNotifier:
@@ -12,9 +12,9 @@ class TelioLogNotifier:
     _connection: Connection
 
     def __init__(self, connection: Connection) -> None:
-        assert (
-            connection.target_os == TargetOS.Linux
-        ), "TelioLogNotifier supported only on Linux"
+        assert connection.target_os == TargetOS.Linux, (
+            "TelioLogNotifier supported only on Linux"
+        )
         self._connection = connection
         self._process = connection.create_process(
             ["tail", "-n", "1", "-F", "/tcli.log"], quiet=True
@@ -27,7 +27,7 @@ class TelioLogNotifier:
         return event
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["TelioLogNotifier"]:
+    async def run(self) -> AsyncGenerator["TelioLogNotifier"]:
         async with self._process.run(
             stdout_callback=self._output_notifier.handle_output
         ):

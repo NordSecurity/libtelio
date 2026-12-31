@@ -5,7 +5,7 @@ from .process import Process, ProcessExecError, StreamCallback
 from contextlib import asynccontextmanager
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.logger import log
-from typing import List, Optional, Callable, AsyncIterator
+from typing import AsyncGenerator, Callable, List, Optional
 
 # asyncssh reports signal-terminated processes with negative signal numbers
 _RETURNCODE_SIGKILL = -9  # SIGKILL
@@ -137,7 +137,7 @@ class SshProcess(Process):
         stdout_callback: Optional[StreamCallback] = None,
         stderr_callback: Optional[StreamCallback] = None,
         privileged: bool = False,
-    ) -> AsyncIterator["SshProcess"]:
+    ) -> AsyncGenerator["SshProcess"]:
         start_time = time.monotonic()
 
         async def mark_as_done():

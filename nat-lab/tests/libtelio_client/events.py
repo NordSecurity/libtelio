@@ -13,7 +13,7 @@ from tests.utils.bindings import (
 from tests.utils.command_grepper import CommandGrepper
 from tests.utils.connection import TargetOS
 from tests.utils.logger import log
-from typing import List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
 
 if TYPE_CHECKING:
     from tests.libtelio_client.client import Client
@@ -199,9 +199,9 @@ class ClientEvents:
         process: str = "python3",
         timeout: Optional[float] = None,
     ) -> None:
-        assert (
-            self._client.get_connection().target_os == TargetOS.Linux
-        ), "Waiting for listen ports is supported only on Linux hosts"
+        assert self._client.get_connection().target_os == TargetOS.Linux, (
+            "Waiting for listen ports is supported only on Linux hosts"
+        )
 
         if not await CommandGrepper(
             self._client.get_connection(),

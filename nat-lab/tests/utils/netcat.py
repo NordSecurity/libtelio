@@ -6,7 +6,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process
 from tests.utils.python import get_python_binary
-from typing import Optional, AsyncIterator
+from typing import AsyncGenerator, Optional
 
 
 class NetCatError(Exception):
@@ -149,7 +149,7 @@ class NetCat:
         await self._process.is_done()
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["NetCat"]:
+    async def run(self) -> AsyncGenerator["NetCat"]:
         async with self._process.run(
             stdout_callback=self.on_stdout, stderr_callback=self.on_stderr
         ):
@@ -181,7 +181,7 @@ class NetCatServer(NetCat):
         )
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["NetCatServer"]:
+    async def run(self) -> AsyncGenerator["NetCatServer"]:
         async with self._process.run(
             stdout_callback=self.on_stdout, stderr_callback=self.on_stderr
         ):
@@ -230,7 +230,7 @@ class NetCatClient(NetCat):
         )
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["NetCatClient"]:
+    async def run(self) -> AsyncGenerator["NetCatClient"]:
         async with self._process.run(
             stdout_callback=self.on_stdout, stderr_callback=self.on_stderr
         ):

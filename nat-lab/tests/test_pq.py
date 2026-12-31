@@ -1,14 +1,14 @@
 import asyncio
 import pytest
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta
 from tests import config
-from tests.helpers import SetupParameters, Environment, setup_environment
+from tests.helpers import Environment, SetupParameters, setup_environment
 from tests.libtelio_client import Client
 from tests.uniffi.telio_bindings import VpnConnectionConfigBuilder
 from tests.utils import stun
-from tests.utils.bindings import TelioAdapterType, NodeState, PathType
+from tests.utils.bindings import NodeState, PathType, TelioAdapterType
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import (
     generate_connection_tracker_config,
@@ -336,14 +336,14 @@ class TestPqVpnRekey:
             await client_alpha.log.wait_for(PQ_REKEY_SUCCESS_LOG, incremental=True)
 
             preshared_after = await inspect_preshared_key(nlx_conn)
-            assert (
-                preshared_after != preshared_before
-            ), "Preshared key not changed on the nlx server"
+            assert preshared_after != preshared_before, (
+                "Preshared key not changed on the nlx server"
+            )
 
         ip = await stun.get(client_conn, config.STUN_SERVER)
-        assert (
-            ip == config.NLX_SERVER["ipv4"]
-        ), f"wrong public IP when connected to VPN {ip}"
+        assert ip == config.NLX_SERVER["ipv4"], (
+            f"wrong public IP when connected to VPN {ip}"
+        )
 
         await ping(client_conn, config.PHOTO_ALBUM_IP)
 
@@ -724,9 +724,9 @@ class TestNlxVpn:
             log_line = PQ_RESTART_LOG.lower()
             occurrences = client_log.count(log_line)
 
-            assert (
-                occurrences == 0
-            ), "Found PQ restart log even though PQ should not have been restarted yet"
+            assert occurrences == 0, (
+                "Found PQ restart log even though PQ should not have been restarted yet"
+            )
 
             await client_alpha.log.wait_for(PQ_RESTART_LOG)
 
@@ -783,9 +783,9 @@ class TestNlxVpn:
         log_line = PQ_RESTART_LOG.lower()
         occurrences = client_log.count(log_line)
 
-        assert (
-            occurrences == 0
-        ), "Found PQ restart log even though PQ should not have been restarted"
+        assert occurrences == 0, (
+            "Found PQ restart log even though PQ should not have been restarted"
+        )
 
 
 class TestCustomPqUpgraderIp:
@@ -853,7 +853,7 @@ class TestCustomPqUpgraderIp:
         alpha_setup_params.features.post_quantum_vpn.rekey_interval_s = 2
 
     @pytest.fixture
-    async def pq_upgrader_alias(self) -> AsyncIterator[Connection]:
+    async def pq_upgrader_alias(self) -> AsyncGenerator[Connection]:
         async with new_connection_by_tag(ConnectionTag.VM_LINUX_NLX_1) as nlx_conn:
             try:
                 await self._add_pq_upgrader_alias(nlx_conn)
@@ -910,9 +910,9 @@ class TestCustomPqUpgraderIp:
         await ping(client_conn, config.PHOTO_ALBUM_IP)
 
         ip = await stun.get(client_conn, config.STUN_SERVER)
-        assert (
-            ip == wg_server["ipv4"]
-        ), f"wrong public IP when connected to VPN with custom PQ Upgrader IP: {ip}"
+        assert ip == wg_server["ipv4"], (
+            f"wrong public IP when connected to VPN with custom PQ Upgrader IP: {ip}"
+        )
 
     @pytest.mark.nlx
     @pytest.mark.parametrize(
@@ -965,15 +965,15 @@ class TestCustomPqUpgraderIp:
             preshared_before = await inspect_preshared_key(nlx_conn)
             await client_alpha.log.wait_for("Successful PQ REKEY", incremental=True)
             preshared_after = await inspect_preshared_key(nlx_conn)
-            assert (
-                preshared_after != preshared_before
-            ), "Preshared key not changed on the nlx server after rekey with custom IP"
+            assert preshared_after != preshared_before, (
+                "Preshared key not changed on the nlx server after rekey with custom IP"
+            )
 
         await ping(client_conn, config.PHOTO_ALBUM_IP)
         ip = await stun.get(client_conn, config.STUN_SERVER)
-        assert (
-            ip == wg_server["ipv4"]
-        ), f"wrong public IP after rekey with custom PQ Upgrader IP: {ip}"
+        assert ip == wg_server["ipv4"], (
+            f"wrong public IP after rekey with custom PQ Upgrader IP: {ip}"
+        )
 
 
 def _pq_rekey_timing_setup_params(
@@ -1079,9 +1079,9 @@ class TestPqRekeyTiming:
                 <= rekey_interval_s + PQ_REKEY_SLACK_S
             ), f"PQ rekey not {rekey_interval_s}s after a handshake:\n{timeline}"
         anchors = [rekey.last_wg_handshake for rekey in nlx.pq_rekeys]
-        assert len(set(anchors)) == len(
-            anchors
-        ), f"more than one PQ rekey per WireGuard handshake:\n{timeline}"
+        assert len(set(anchors)) == len(anchors), (
+            f"more than one PQ rekey per WireGuard handshake:\n{timeline}"
+        )
 
         await ping(client_conn, config.PHOTO_ALBUM_IP)
 
@@ -1153,14 +1153,14 @@ class TestPqRekeyTiming:
         timeline = nlx.timeline()
         log.info("PQ rekey timeline:\n%s", timeline)
 
-        assert (
-            len(handshakes) == 2
-        ), f"expected only the connect handshake and WireGuard's own rekey:\n{timeline}"
+        assert len(handshakes) == 2, (
+            f"expected only the connect handshake and WireGuard's own rekey:\n{timeline}"
+        )
 
         if rekey_attached_to_wg_handshake:
-            assert (
-                anchors == handshakes
-            ), f"expected exactly one PQ rekey per WireGuard handshake:\n{timeline}"
+            assert anchors == handshakes, (
+                f"expected exactly one PQ rekey per WireGuard handshake:\n{timeline}"
+            )
             for rekey in nlx.pq_rekeys:
                 assert (
                     rekey_interval_s - 1
@@ -1168,13 +1168,13 @@ class TestPqRekeyTiming:
                     <= rekey_interval_s + PQ_REKEY_SLACK_S
                 ), f"PQ rekey not {rekey_interval_s}s after a handshake:\n{timeline}"
         else:
-            assert len(set(anchors)) < len(
-                anchors
-            ), f"expected several PQ rekeys per WireGuard handshake:\n{timeline}"
+            assert len(set(anchors)) < len(anchors), (
+                f"expected several PQ rekeys per WireGuard handshake:\n{timeline}"
+            )
             for previous, current in zip(nlx.pq_rekeys, nlx.pq_rekeys[1:]):
-                assert (
-                    abs(current.at - previous.at - rekey_interval_s) <= 2
-                ), f"PQ rekeys not {rekey_interval_s}s apart:\n{timeline}"
+                assert abs(current.at - previous.at - rekey_interval_s) <= 2, (
+                    f"PQ rekeys not {rekey_interval_s}s apart:\n{timeline}"
+                )
 
         await ping(client_conn, config.PHOTO_ALBUM_IP)
 
@@ -1252,12 +1252,12 @@ class TestPqRekeyTiming:
         retried_within = (
             rekey_interval_s + 2 * PQ_HANDSHAKE_RETRY_INTERVAL_S + PQ_REKEY_SLACK_S
         )
-        assert (
-            rekey.last_wg_handshake == connected_handshake
-        ), f"PQ rekey waited for a WireGuard handshake instead of retrying:\n{timeline}"
-        assert (
-            rekey.since_wg_handshake <= retried_within
-        ), f"failed PQ rekey not retried within {retried_within}s:\n{timeline}"
+        assert rekey.last_wg_handshake == connected_handshake, (
+            f"PQ rekey waited for a WireGuard handshake instead of retrying:\n{timeline}"
+        )
+        assert rekey.since_wg_handshake <= retried_within, (
+            f"failed PQ rekey not retried within {retried_within}s:\n{timeline}"
+        )
 
         await ping(client_conn, config.PHOTO_ALBUM_IP)
 

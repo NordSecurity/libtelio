@@ -9,17 +9,17 @@ from http import HTTPStatus
 from ipaddress import AddressValueError, IPv6Address
 from itertools import product, zip_longest
 from tests.libtelio_client import Client
-from tests.mesh_api import Node, API
+from tests.mesh_api import API, Node
 from tests.utils.bindings import (
-    default_features,
-    Features,
-    Server,
     Config,
+    Features,
     LinkState,
-    RelayState,
     NodeState,
     PathType,
+    RelayState,
+    Server,
     TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_tracker import ConnTrackerEventsValidator
@@ -32,7 +32,7 @@ from tests.utils.logger import log
 from tests.utils.ping import ping
 from tests.utils.router import IPStack
 from tests.utils.tcpdump import make_tcpdump
-from typing import Any, AsyncIterator, List, Tuple, Optional, Union, Dict
+from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple, Union
 from uuid import UUID
 
 
@@ -242,7 +242,7 @@ async def setup_environment(
     instances: List[SetupParameters],
     provided_api: Optional[API] = None,
     vpn: Optional[List[ConnectionTag]] = None,
-) -> AsyncIterator[Environment]:
+) -> AsyncGenerator[Environment]:
     """Sets up the basic environment based on the given parameters.
 
     It basically combines functionalities of the few functions:
@@ -355,9 +355,9 @@ async def setup_environment(
     for conn_manager in connection_managers:
         if conn_manager.tracker:
             violations = await conn_manager.tracker.find_conntracker_violations()
-            assert (
-                violations is None
-            ), f"conntracker ({conn_manager.connection.tag}) reported out of limits {violations}"
+            assert violations is None, (
+                f"conntracker ({conn_manager.connection.tag}) reported out of limits {violations}"
+            )
 
 
 async def setup_mesh_nodes(

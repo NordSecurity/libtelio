@@ -2,7 +2,7 @@ import os
 import pytest
 from dataclasses import dataclass
 from pathlib import PureWindowsPath
-from tests.helpers import SetupParameters, Environment
+from tests.helpers import Environment, SetupParameters
 from tests.libtelio_client import Client
 from tests.uniffi.libtelio_proxy import BacktraceLocation, LibtelioError
 from tests.utils.connection import ConnectionTag, TargetOS
@@ -139,9 +139,9 @@ def verify_calls_in_order(
             None,
         )
 
-        assert (
-            resolved is not None
-        ), f"{frame.function} ({source.file_name}) not found in order in: {functions}"
+        assert resolved is not None, (
+            f"{frame.function} ({source.file_name}) not found in order in: {functions}"
+        )
         expected_line = frame.line_for(target_os)
         if expected_line is not None:
             assert resolved.line == expected_line, (

@@ -1,6 +1,6 @@
 import pytest
-from tests.helpers import SetupParameters, Environment, ping_between_all_nodes
-from tests.utils.bindings import default_features, TelioAdapterType
+from tests.helpers import Environment, SetupParameters, ping_between_all_nodes
+from tests.utils.bindings import TelioAdapterType, default_features
 from tests.utils.connection import ConnectionTag
 
 BUFFER_SIZE = 1310720

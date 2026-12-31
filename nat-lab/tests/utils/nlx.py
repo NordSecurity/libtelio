@@ -1,7 +1,8 @@
 """Inspecting WireGuard peers of the NLX VPN server."""
 
+import async_timeout
 import asyncio
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from tests.utils.connection import Connection
@@ -100,7 +101,7 @@ class NlxPeerObserver:
             self.wg_handshakes.append(latest_handshake)
 
     @asynccontextmanager
-    async def observe(self) -> AsyncIterator["NlxPeerObserver"]:
+    async def observe(self) -> AsyncGenerator["NlxPeerObserver"]:
         await self._sample()
         stop = asyncio.Event()
 
@@ -120,12 +121,12 @@ class NlxPeerObserver:
         self, condition: Callable[[], bool], timeout: float, what: str
     ) -> None:
         try:
-            async with asyncio.timeout(timeout):
+            async with async_timeout.timeout(timeout):
                 while not condition():
                     if self._sampler is not None and self._sampler.done():
                         self._sampler.result()  # re-raise what stopped the sampler
                     await asyncio.sleep(NLX_SAMPLING_PERIOD_S)
-        except TimeoutError as e:
+        except (asyncio.TimeoutError, TimeoutError) as e:
             raise AssertionError(
                 f"no {what} within {timeout}s, timeline:\n{self.timeline()}"
             ) from e

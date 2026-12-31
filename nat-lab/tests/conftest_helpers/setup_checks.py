@@ -9,8 +9,8 @@ from tests.config import LAN_ADDR_MAP
 from tests.interderp_cli import InterDerpClient
 from tests.utils.connection import ConnectionTag, TargetOS
 from tests.utils.connection_util import (
-    new_connection_raw,
     is_running,
+    new_connection_raw,
     running_container_names,
 )
 from tests.utils.logger import log, setup_log
@@ -365,8 +365,7 @@ async def setup_nlx_vpn_server(
         )
 
         get_priv_cmd = (
-            "nlx showconf nlx0 | "
-            'awk \'$1=="PrivateKey" && $2=="=" {print $3; exit}\''
+            'nlx showconf nlx0 | awk \'$1=="PrivateKey" && $2=="=" {print $3; exit}\''
         )
 
         proc_priv = await conn.create_process(["bash", "-lc", get_priv_cmd]).execute()

@@ -5,15 +5,15 @@ import os
 import re
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 from tests.config import (
+    CORE_API_CA_CERTIFICATE_PATH,
     CORE_API_CREDENTIALS,
+    CORE_API_URL,
     LIBTELIO_BINARY_PATH_DOCKER,
     LIBTELIO_LOCAL_IP,
-    CORE_API_URL,
-    CORE_API_CA_CERTIFICATE_PATH,
     WG_SERVER,
     WG_SERVERS,
 )
@@ -27,7 +27,7 @@ from tests.utils.process import Process, ProcessExecError
 from tests.utils.router import IPStack
 from tests.utils.router.linux_router import LinuxRouter
 from tests.utils.testing import get_current_test_log_path
-from typing import AsyncIterator, Awaitable, Callable, Dict, List, Optional
+from typing import AsyncGenerator, Awaitable, Callable, Dict, List, Optional
 from uuid import uuid4
 
 
@@ -174,30 +174,30 @@ class Config:
         self,
         stdout: str,
     ) -> tuple[Path, Path, Path]:
-        assert (
-            "Starting daemon" in stdout
-        ), f"Could not find 'Starting daemon' in: '{stdout}'"
+        assert "Starting daemon" in stdout, (
+            f"Could not find 'Starting daemon' in: '{stdout}'"
+        )
 
         config_match = re.search(r"Reading config from:\s*(\S+\.json)", stdout)
         assert config_match, f"Could not find config path in: {stdout}"
         config_path = Path(config_match.group(1).strip())
-        assert (
-            config_path == self.config_path
-        ), f"Config path does not match: '{config_path}' != '{self.config_path}'"
+        assert config_path == self.config_path, (
+            f"Config path does not match: '{config_path}' != '{self.config_path}'"
+        )
 
         auth_match = re.search(r"Reading auth from:\s*(\S+\.json)", stdout)
         assert auth_match, f"Could not find auth path in: {stdout}"
         auth_path = Path(auth_match.group(1).strip())
-        assert (
-            auth_path == self.auth_path
-        ), f"Auth path does not match: '{auth_path}' != '{self.auth_path}'"
+        assert auth_path == self.auth_path, (
+            f"Auth path does not match: '{auth_path}' != '{self.auth_path}'"
+        )
 
         log_match = re.search(r"Saving logs to:\s*(\S+\.log)", stdout)
         assert log_match, f"Could not find log path in: {stdout}"
         log_path = Path(log_match.group(1).strip())
-        assert (
-            log_path == self.paths.lib_log
-        ), f"Log path does not match: '{log_path}' != '{self.paths.lib_log}'"
+        assert log_path == self.paths.lib_log, (
+            f"Log path does not match: '{log_path}' != '{self.paths.lib_log}'"
+        )
 
         return config_path, auth_path, log_path
 
@@ -299,7 +299,7 @@ class NordVpnLite:
     @asynccontextmanager
     async def start(
         self, cleanup: bool = True, pre_remove_logs: bool = True
-    ) -> AsyncIterator["NordVpnLite"]:
+    ) -> AsyncGenerator["NordVpnLite"]:
         log.info("NordVPN Lite starting..")
         try:
             if pre_remove_logs:
@@ -404,17 +404,17 @@ class NordVpnLite:
     async def reload(self) -> None:
         """Trigger a config reload on the running daemon and wait for it to reconnect."""
         stdout, stderr = await self.execute_command(["reload"])
-        assert (
-            "Command executed successfully" in stdout
-        ), f"Reload failed: stdout={stdout!r}, stderr={stderr!r}"
+        assert "Command executed successfully" in stdout, (
+            f"Reload failed: stdout={stdout!r}, stderr={stderr!r}"
+        )
         await self.wait_for_nordvpnlite_start()
 
     async def quit(self) -> None:
         stdout, stderr = await self.execute_command(["stop"])
         daemon_already_stopped = "Daemon is already stopped" in stdout
-        assert (
-            "Command executed successfully" in stdout or daemon_already_stopped
-        ), f"Failed to execute stop command: {stderr}"
+        assert "Command executed successfully" in stdout or daemon_already_stopped, (
+            f"Failed to execute stop command: {stderr}"
+        )
 
         if daemon_already_stopped:
             if await self.socket_exists():
@@ -599,7 +599,7 @@ class NordVpnLite:
                 continue
 
     @asynccontextmanager
-    async def setup_interface(self, vpn_routes: bool) -> AsyncIterator:
+    async def setup_interface(self, vpn_routes: bool) -> AsyncGenerator:
         """
         Setups interface addresses and routes manually.
 

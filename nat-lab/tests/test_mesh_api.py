@@ -2,15 +2,15 @@ import ipaddress
 import platform
 import pytest
 from tests import mesh_api
-from tests.config import DERP_PRIMARY, DERP_FAKE
-from tests.mesh_api import Node, API
+from tests.config import DERP_FAKE, DERP_PRIMARY
+from tests.mesh_api import API, Node
 from tests.utils.bindings import Config, Peer, PeerBase
 from tests.utils.router import IPProto
 
 if platform.machine() != "x86_64":
     import tests.pure_wg as Key
 else:
-    from python_wireguard import Key  # type: ignore
+    from python_wireguard import Key
 
 
 class TestNode:

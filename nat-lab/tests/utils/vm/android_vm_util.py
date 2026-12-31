@@ -1,5 +1,5 @@
 import os
-from tests.config import ANDROID_DEVICE_TMP, get_root_path, UNIFFI_PATH_VM_ANDROID
+from tests.config import ANDROID_DEVICE_TMP, UNIFFI_PATH_VM_ANDROID, get_root_path
 from tests.utils.connection.adb_connection import AdbConnection
 from tests.utils.logger import log
 

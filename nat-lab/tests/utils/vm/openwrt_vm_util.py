@@ -3,8 +3,8 @@ import glob
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from enum import StrEnum
-from tests.config import get_root_path, LAN_ADDR_MAP
+from enum import Enum
+from tests.config import LAN_ADDR_MAP, get_root_path
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.process import ProcessExecError
 from typing import Optional
@@ -25,9 +25,9 @@ CUSTOM_FEEDS_CONF = "/etc/opkg/customfeeds.conf"
 _USE_FEED = "GITLAB_CI" in os.environ
 
 
-class PkgManager(StrEnum):
-    OPKG = "opkg"
-    APK = "apk"
+class PkgManager(Enum):
+    OPKG = 1
+    APK = 2
 
 
 @dataclass(frozen=True)

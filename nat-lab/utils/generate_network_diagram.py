@@ -70,7 +70,7 @@ def parse_docker_compose(compose_file):
         if environment:
             for env_key, env_value in environment.items():
                 if "GATEWAY" in env_key:
-                    if not "none" in env_value:
+                    if "none" not in env_value:
                         gateways.append(env_value)
 
         node_addresses = []

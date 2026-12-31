@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 import base64
+import binascii
 import json
 import os
-import paho.mqtt.client as mqtt  # type: ignore # pylint: disable=import-error
+import paho.mqtt.client as mqtt  # pylint: disable=import-error
 import random
 import ssl
 import string
@@ -13,8 +14,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from itertools import count
 from mocked_core_api_servers_data import get_countries, get_servers
-from typing import Any, Dict, Optional
-from urllib.parse import urlparse, parse_qs
+from typing import Any, Dict, Optional, cast
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 DERP_SERVER = {
@@ -161,7 +162,6 @@ class CoreServer(HTTPServer):
 
 class CoreApiHandler(BaseHTTPRequestHandler):
     def __init__(self, request, client_address, server: CoreServer):
-        self.server: CoreServer
         self.machines_path = "/v1/meshnet/machines"
         self.notifications_path = "/v1/notifications/tokens"
         self.recommended_servers_path = "/v1/servers/recommendations"
@@ -171,6 +171,10 @@ class CoreApiHandler(BaseHTTPRequestHandler):
         self.reset_credentials_path = "/test/reset-credentials"
         self.reset_machines_path = "/test/reset-machines"
         super().__init__(request, client_address, server)
+
+    @property
+    def core_server(self) -> CoreServer:
+        return cast(CoreServer, self.server)
 
     def _set_headers(
         self, content_type="application/json", status_code: int = HTTPStatus.OK
@@ -208,9 +212,17 @@ class CoreApiHandler(BaseHTTPRequestHandler):
 
     def validate_bearer_token(self):
         auth_header = self.headers.get("Authorization")
-        self.validate_authorization_header(auth_header, "Bearer")
-        # Ignore "None" type warning as validation done in self.validate_authorization_header
-        auth = auth_header.split(" ")[1]  # type: ignore[union-attr]
+        valid = self.validate_authorization_header(auth_header, "Bearer")
+        if not valid or auth_header is None:
+            return False
+        auth = auth_header[len("Bearer ") :]
+        if ":" not in auth:
+            self._send_error_response(
+                CoreApiErrorCode.INVALID_CREDENTIALS,
+                "Invalid credentials",
+                status_code=HTTPStatus.UNAUTHORIZED,
+            )
+            return False
         username, token = auth.split(":", 1)
         if (
             username != CORE_API_CREDENTIALS["username"]
@@ -226,12 +238,20 @@ class CoreApiHandler(BaseHTTPRequestHandler):
 
     def validate_basic_authorization(self):
         auth_header = self.headers.get("Authorization")
-        if not self.validate_authorization_header(auth_header, "Basic"):
+        valid = self.validate_authorization_header(auth_header, "Basic")
+        if not valid or auth_header is None:
             return False
-        # Ignore "None" type warning as validation done in self.validate_authorization_header
-        encoded_auth = auth_header.split(" ")[1]  # type: ignore[union-attr]
-        decoded_auth = base64.b64decode(encoded_auth).decode("utf-8")
-        username, token = decoded_auth.split(":", 1)
+        encoded_auth = auth_header[len("Basic ") :]
+        try:
+            decoded_auth = base64.b64decode(encoded_auth, validate=True).decode("utf-8")
+            username, token = decoded_auth.split(":", 1)
+        except (binascii.Error, UnicodeError, ValueError):
+            self._send_error_response(
+                CoreApiErrorCode.INVALID_CREDENTIALS,
+                "Invalid credentials",
+                status_code=HTTPStatus.UNAUTHORIZED,
+            )
+            return False
 
         if (
             CORE_API_CREDENTIALS["username"] == username
@@ -319,7 +339,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
         print(f"The POST data: {post_data.decode()}")
         json_obj = json.loads(post_data)
 
-        machines = self.server.get_machines().values()
+        machines = self.core_server.get_machines().values()
         if any(machine.public_key == json_obj["public_key"] for machine in machines):
             self._send_error_response(
                 CoreApiErrorCode.MACHINE_ALREADY_EXISTS,
@@ -333,7 +353,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
         self._write_response(asdict(node), HTTPStatus.CREATED)
 
     def add_node(self, req):
-        uid = self.server.next_id()
+        uid = self.core_server.next_id()
         identifier, hostname, ip_addresses = (
             str(uuid4()),
             f"everest{uid}-someuser.nord",
@@ -353,7 +373,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
             traffic_routing_supported=req.traffic_routing_supported,
         )
 
-        self.server.add_machine(node)
+        self.core_server.add_machine(node)
 
         return node
 
@@ -361,7 +381,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
     def handle_machines_delete(self):
         uid = self.path.removeprefix(self.machines_path)[1:]
 
-        if self.server.remove_machine(uid):
+        if self.core_server.remove_machine(uid):
             self._set_headers(status_code=HTTPStatus.NO_CONTENT)
         else:
             self._send_error_response(
@@ -372,7 +392,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
 
     @requires_bearer_token
     def handle_patch_machine(self, machine_id):
-        machine = self.server.get_machines().get(machine_id)
+        machine = self.core_server.get_machines().get(machine_id)
         if not machine:
             self._send_error_response(
                 CoreApiErrorCode.MACHINE_NOT_FOUND,
@@ -398,14 +418,14 @@ class CoreApiHandler(BaseHTTPRequestHandler):
 
     @requires_bearer_token
     def handle_get_machines(self):
-        machines = self.server.get_machines()
+        machines = self.core_server.get_machines()
         self._write_response(
             [asdict(machine) for machine in machines.values()] if machines else []
         )
 
     @requires_bearer_token
     def handle_get_machine_map(self, machine_id):
-        machine = self.server.get_machines().get(machine_id)
+        machine = self.core_server.get_machines().get(machine_id)
         if not machine:
             self._send_error_response(
                 CoreApiErrorCode.MACHINE_NOT_FOUND,
@@ -416,14 +436,14 @@ class CoreApiHandler(BaseHTTPRequestHandler):
         self._write_response(self.get_meshmap(machine_id))
 
     def get_meshmap(self, machine_id):
-        node = self.server.get_machines().get(machine_id)
+        node = self.core_server.get_machines().get(machine_id)
         peers = [
             {
                 **vars(peer_node),
                 "is_local": True,
                 "allow_incoming_connections": True,
             }
-            for peer_id, peer_node in self.server.get_machines().items()
+            for peer_id, peer_node in self.core_server.get_machines().items()
             if peer_id != machine_id
         ]
 
@@ -458,9 +478,9 @@ class CoreApiHandler(BaseHTTPRequestHandler):
         for key, values in query_params.items():
             if key.startswith("filters[") and key.endswith("]"):
                 filter_key = key[len("filters[") : -1]
-                assert (
-                    len(values) == 1
-                ), f"More than one value is passed for {filter_key}: {values}"
+                assert len(values) == 1, (
+                    f"More than one value is passed for {filter_key}: {values}"
+                )
                 filters[filter_key] = values[0]
         country_id = filters.get("country_id", 1)
         if not os.path.isfile(SERVER_PUBLIC_KEY_PATH.format(country_id=country_id)):
@@ -511,7 +531,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
 
     @requires_basic_authentication
     def handle_service_credentials(self):
-        credentials = self.server.get_service_credentials()
+        credentials = self.core_server.get_service_credentials()
         if not credentials:
             current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             credentials = {
@@ -526,7 +546,7 @@ class CoreApiHandler(BaseHTTPRequestHandler):
                 "nordlynx_key": base64.b64encode(random.randbytes(32)).decode("utf-8"),
                 "id": random.randint(1, 10000),
             }
-            self.server.set_service_credentials(credentials)
+            self.core_server.set_service_credentials(credentials)
 
         response = {
             "id": credentials["id"],
@@ -540,13 +560,13 @@ class CoreApiHandler(BaseHTTPRequestHandler):
 
     @requires_basic_authentication
     def handle_reset_credentials(self):
-        self.server.clear_service_credentials()
+        self.core_server.clear_service_credentials()
         self._set_headers(status_code=HTTPStatus.OK)
         self.wfile.write(b"Credentials cache cleared")
 
     @requires_basic_authentication
     def handle_reset_machines(self):
-        self.server.clear_machines()
+        self.core_server.clear_machines()
         self._set_headers(status_code=HTTPStatus.OK)
         self.wfile.write(b"Machines cache cleared")
 

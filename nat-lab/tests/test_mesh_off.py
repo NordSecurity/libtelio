@@ -4,11 +4,11 @@ from contextlib import AsyncExitStack
 from tests.helpers import SetupParameters, setup_mesh_nodes
 from tests.timeouts import TEST_MESH_STATE_AFTER_DISCONNECTING_NODE_TIMEOUT
 from tests.utils.bindings import (
-    default_features,
     EndpointProvider,
+    NodeState,
     PathType,
     TelioAdapterType,
-    NodeState,
+    default_features,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.ping import ping
@@ -65,9 +65,9 @@ async def test_mesh_off(direct) -> None:
 
         wg_show_stdout = process.get_stdout()
 
-        assert (
-            "peer:" not in wg_show_stdout.strip().split()
-        ), f"There are leftover WireGuard peers after mesh is set to off: {wg_show_stdout}"
+        assert "peer:" not in wg_show_stdout.strip().split(), (
+            f"There are leftover WireGuard peers after mesh is set to off: {wg_show_stdout}"
+        )
 
         path_type = PathType.DIRECT if direct else PathType.RELAY
 

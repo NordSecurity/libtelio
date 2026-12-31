@@ -4,7 +4,7 @@ from tests.libtelio_client import Client
 from tests.utils import stun
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.ping import ping
-from typing import Optional, Dict, Union
+from typing import Dict, Optional, Union
 
 VAGRANT_LIBVIRT_MANAGEMENT_IP = "192.168.121"
 

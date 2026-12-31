@@ -1,9 +1,9 @@
 import pytest
 from contextlib import AsyncExitStack
-from tests.helpers import setup_mesh_nodes, SetupParameters
-from tests.utils.bindings import default_features, TelioAdapterType
+from tests.helpers import SetupParameters, setup_mesh_nodes
+from tests.utils.bindings import TelioAdapterType, default_features
 from tests.utils.command_grepper import CommandGrepper
-from tests.utils.connection import ConnectionTag, Connection, TargetOS
+from tests.utils.connection import Connection, ConnectionTag, TargetOS
 from tests.utils.multicast import MulticastClient, MulticastServer
 from tests.utils.process import ProcessExecError
 from tests.utils.router import IPProto, get_ip_address_type

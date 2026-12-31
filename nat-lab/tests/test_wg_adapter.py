@@ -1,10 +1,11 @@
+import async_timeout
 import asyncio
 import hashlib
 import pytest
 import uuid
 from contextlib import AsyncExitStack
-from Pyro5.errors import CommunicationError  # type: ignore
-from tests.config import WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY, UNIFFI_PATH_WINDOWS_VM
+from Pyro5.errors import CommunicationError
+from tests.config import UNIFFI_PATH_WINDOWS_VM, WINDOWS_NETWORK_ADAPTER_REGISTRY_KEY
 from tests.helpers import (
     SetupParameters,
     setup_api,
@@ -16,7 +17,7 @@ from tests.log_collector import save_logs
 from tests.mesh_api import Node
 from tests.timeouts import TEST_WG_ADAPTER_CLEANUP_TIMEOUT
 from tests.utils.asyncio_util import run_async_context
-from tests.utils.bindings import default_features, Features, TelioAdapterType
+from tests.utils.bindings import Features, TelioAdapterType, default_features
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import new_connection_by_tag
 from tests.utils.logger import log
@@ -78,17 +79,15 @@ async def test_wg_adapter_cleanup_loop_clean_shutdown(
 
             conn, *_ = [conn.connection for conn in env.connections]
             assert (
-                "WireGuard" in (
-                    await conn.create_process(QUERY_CMD).execute()
-                ).get_stdout()
+                "WireGuard"
+                in (await conn.create_process(QUERY_CMD).execute()).get_stdout()
             )
 
         # After clean exit, verify adapter was properly cleaned up
         async with new_connection_by_tag(conn_tag) as conn:
             assert (
-                "WireGuard" not in (
-                    await conn.create_process(QUERY_CMD).execute()
-                ).get_stdout()
+                "WireGuard"
+                not in (await conn.create_process(QUERY_CMD).execute()).get_stdout()
             )
 
 
@@ -198,7 +197,7 @@ class HiddenWgNtDll:
 async def restore_dll_after_first_failed_attempt(
     client: Client, dll: HiddenWgNtDll
 ) -> None:
-    async with asyncio.timeout(FIRST_ADAPTER_CREATION_ATTEMPT_TIMEOUT_S):
+    async with async_timeout.timeout(FIRST_ADAPTER_CREATION_ATTEMPT_TIMEOUT_S):
         while not client.is_proxy_ready():
             await asyncio.sleep(PROXY_READY_POLL_INTERVAL_S)
         log.info(

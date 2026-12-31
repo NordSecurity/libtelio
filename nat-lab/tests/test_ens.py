@@ -6,29 +6,29 @@ from tests import config
 from tests.helpers import (
     SetupParameters,
     setup_api,
-    setup_environment,
     setup_connections,
+    setup_environment,
 )
 from tests.helpers_ens import (
-    get_grpc_tls_fingerprint_from_server,
-    get_grpc_tls_root_certificate_from_server,
-    get_grpc_tls_root_certificate,
-    get_grpc_tls_fingerprint,
-    generate_incorrect_certificate,
-    trigger_connection_error,
-    set_vpn_server_private_key,
     ens_maintenance,
+    generate_incorrect_certificate,
+    get_grpc_tls_fingerprint,
+    get_grpc_tls_fingerprint_from_server,
+    get_grpc_tls_root_certificate,
+    get_grpc_tls_root_certificate_from_server,
+    set_vpn_server_private_key,
+    trigger_connection_error,
 )
-from tests.helpers_fakefm import stop_service, start_service, FakeFmClient
-from tests.helpers_vpn import connect_vpn, VpnConfig
+from tests.helpers_fakefm import FakeFmClient, start_service, stop_service
+from tests.helpers_vpn import VpnConfig, connect_vpn
 from tests.utils import stun
 from tests.utils.bindings import (
-    default_features,
-    PathType,
     NodeState,
+    PathType,
     RelayState,
     TelioAdapterType,
     VpnConnectionError,
+    default_features,
     generate_secret_key,
 )
 from tests.utils.connection import ConnectionTag
@@ -128,9 +128,7 @@ async def test_ens_server_maintenance(
 
         assert alpha_setup_params.features.error_notification_service
         alpha_setup_params.features.error_notification_service.allow_only_pq = False
-        alpha_setup_params.features.error_notification_service.root_certificate_override = (
-            root_certificate
-        )
+        alpha_setup_params.features.error_notification_service.root_certificate_override = root_certificate
 
         env = await exit_stack.enter_async_context(
             setup_environment(
@@ -263,9 +261,7 @@ async def test_ens_unauthenticated(
 
             assert alpha_setup_params.features.error_notification_service
             alpha_setup_params.features.error_notification_service.allow_only_pq = False
-            alpha_setup_params.features.error_notification_service.root_certificate_override = (
-                root_certificate
-            )
+            alpha_setup_params.features.error_notification_service.root_certificate_override = root_certificate
 
             env = await exit_stack.enter_async_context(
                 setup_environment(
@@ -425,9 +421,7 @@ async def test_ens_connection_limit_reached(
 
                 assert setup_params.features.error_notification_service
                 setup_params.features.error_notification_service.allow_only_pq = False
-                setup_params.features.error_notification_service.root_certificate_override = (
-                    root_certificate
-                )
+                setup_params.features.error_notification_service.root_certificate_override = root_certificate
 
             env = await exit_stack.enter_async_context(
                 setup_environment(
@@ -587,9 +581,7 @@ async def test_ens_superseded(
 
             assert setup_params.features.error_notification_service
             setup_params.features.error_notification_service.allow_only_pq = False
-            setup_params.features.error_notification_service.root_certificate_override = (
-                root_certificate
-            )
+            setup_params.features.error_notification_service.root_certificate_override = root_certificate
 
         env = await exit_stack.enter_async_context(
             setup_environment(
@@ -779,9 +771,9 @@ async def test_ens_not_started_for_meshnet_exit_peer(
         )
 
         logs_after = await client_alpha.log.get()
-        assert (
-            logs_after.count(ENS_LOG_STR) == ens_starts_before == 0
-        ), "ENS started while routing through a meshnet peer"
+        assert logs_after.count(ENS_LOG_STR) == ens_starts_before == 0, (
+            "ENS started while routing through a meshnet peer"
+        )
 
 
 @pytest.mark.parametrize(
@@ -898,9 +890,7 @@ async def test_ens_connection_error_from_stub(
         )
         assert alpha_setup_params.features.error_notification_service
         alpha_setup_params.features.error_notification_service.allow_only_pq = False
-        alpha_setup_params.features.error_notification_service.root_certificate_override = (
-            root_certificate
-        )
+        alpha_setup_params.features.error_notification_service.root_certificate_override = root_certificate
         env = await exit_stack.enter_async_context(
             setup_environment(
                 exit_stack,
@@ -1023,9 +1013,7 @@ async def test_ens_will_not_emit_errors_from_incorrect_tls_session(
         )
         assert alpha_setup_params.features.error_notification_service
         alpha_setup_params.features.error_notification_service.allow_only_pq = False
-        alpha_setup_params.features.error_notification_service.root_certificate_override = (
-            root_certificate
-        )
+        alpha_setup_params.features.error_notification_service.root_certificate_override = root_certificate
         env = await exit_stack.enter_async_context(
             setup_environment(
                 exit_stack,

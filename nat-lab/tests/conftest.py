@@ -3,23 +3,23 @@
 import asyncio
 import logging
 import os
-import Pyro5  # type: ignore
+import Pyro5
 import pytest
 import signal
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
-from tests.conftest_helpers.log_collection import collect_logs, collect_kernel_logs
+from tests.conftest_helpers.log_collection import collect_kernel_logs, collect_logs
 from tests.conftest_helpers.pretest import (
-    perform_pretest_cleanups,
-    copy_vm_binaries_if_needed,
-    start_tcpdump_processes,
     WindowsLeftoverGuard,
+    copy_vm_binaries_if_needed,
+    perform_pretest_cleanups,
+    start_tcpdump_processes,
 )
 from tests.conftest_helpers.setup_checks import (
-    perform_setup_checks,
-    check_gateway_connectivity,
     check_all_containers_running,
+    check_gateway_connectivity,
     get_session_vm_marks,
+    perform_setup_checks,
 )
 from tests.conftest_helpers.sharding import select_for_this_shard
 from tests.helpers import SetupParameters
@@ -29,6 +29,7 @@ from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import new_connection_raw
 from tests.utils.logger import log
 from tests.utils.router import IPStack
+from tests.utils.session_runner import SessionRunner
 from tests.utils.testing import get_current_test_log_path
 
 pytest_plugins = ["tests.helpers_fixtures"]
@@ -64,7 +65,7 @@ WINDOWS_REGISTRY_SNAPSHOT_TIMEOUT_S = 180
 
 @dataclass
 class _SessionState:
-    runner: asyncio.Runner | None = None
+    runner: SessionRunner | None = None
     exit_stack: AsyncExitStack | None = None
     current_test_log_file: logging.FileHandler | None = None
     vm_marks: set[str] = field(default_factory=set)
@@ -99,7 +100,8 @@ def _cancel_all_tasks(loop: asyncio.AbstractEventLoop):
 
 @pytest.fixture(scope="function")
 def event_loop():
-    loop = asyncio.get_event_loop_policy().new_event_loop()
+    # Preserve the configured policy on supported Python versions, including 3.10.
+    loop = asyncio.get_event_loop_policy().new_event_loop()  # ty: ignore[deprecated]
     try:
         yield loop
     finally:
@@ -223,7 +225,7 @@ def pytest_runtestloop(session):
         if not asyncio.run(
             perform_setup_checks(is_container_running, _SESSION.vm_marks)
         ):
-            pytest.exit("Setup checks failed, exiting ...")
+            pytest.exit("Setup checks failed, exiting ...")  # ty: ignore[invalid-argument-type]
 
     if "NATLAB_SAVE_LOGS" in os.environ:
         asyncio.run(
@@ -343,9 +345,7 @@ class _PhaseTimeout:
             self._disarm(old)
 
     @pytest.hookimpl(hookwrapper=True)
-    def pytest_runtest_teardown(
-        self, item, nextitem
-    ):  # pylint: disable=unused-argument
+    def pytest_runtest_teardown(self, item, nextitem):  # pylint: disable=unused-argument
         old = self._arm(TEARDOWN_PHASE_TIMEOUT_S, "teardown", item.nodeid)
         try:
             yield
@@ -358,20 +358,39 @@ def pytest_configure(config):
     config.pluginmanager.register(WindowsLeftoverGuard())
 
 
+def _close_session_runner():
+    runner = _SESSION.runner
+    if runner is None:
+        return
+    try:
+        if _SESSION.exit_stack is not None:
+            runner.run(
+                asyncio.wait_for(
+                    _SESSION.exit_stack.aclose(), SESSIONFINISH_CLEANUP_TIMEOUT_S
+                )
+            )
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Session exit_stack aclose failed/timed out: %s", e)
+    finally:
+        _SESSION.runner = None
+        _SESSION.exit_stack = None
+        runner.close()
+
+
 # Session-long AsyncExitStack is created at session start and closed at session finish.
 # pylint: disable=unused-argument
 def pytest_sessionstart(session):
     setattr(Pyro5.config, "SERPENT_BYTES_REPR", True)
-    if os.environ.get("NATLAB_SAVE_LOGS"):
-        _SESSION.runner = asyncio.Runner()
+    if os.environ.get("NATLAB_SAVE_LOGS") and not session.config.option.collectonly:
+        _SESSION.runner = SessionRunner()
         _SESSION.exit_stack = AsyncExitStack()
-        if not _SESSION.runner.run(check_gateway_connectivity(_SESSION.exit_stack)):
-            pytest.exit("Gateway nodes connectivity check failed, exiting ...")
-        _SESSION.runner.run(
-            start_tcpdump_processes(
-                _SESSION.exit_stack,
-            )
-        )
+        try:
+            if not _SESSION.runner.run(check_gateway_connectivity(_SESSION.exit_stack)):
+                pytest.exit("Gateway nodes connectivity check failed, exiting ...")  # ty: ignore[invalid-argument-type]
+            _SESSION.runner.run(start_tcpdump_processes(_SESSION.exit_stack))
+        except BaseException:
+            _close_session_runner()
+            raise
 
 
 # pylint: disable=unused-argument
@@ -379,19 +398,7 @@ def pytest_sessionfinish(session, exitstatus):
     if os.environ.get("NATLAB_SAVE_LOGS") is None or session.config.option.collectonly:
         return
 
-    if _SESSION.runner is not None:
-        try:
-            if _SESSION.exit_stack is not None:
-                _SESSION.runner.run(
-                    asyncio.wait_for(
-                        _SESSION.exit_stack.aclose(),
-                        SESSIONFINISH_CLEANUP_TIMEOUT_S,
-                    )
-                )
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("Session exit_stack aclose failed/timed out: %s", e)
-        finally:
-            _SESSION.runner.close()
+    _close_session_runner()
 
     try:
         asyncio.run(

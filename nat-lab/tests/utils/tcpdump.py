@@ -3,7 +3,7 @@ import os
 import secrets
 import subprocess
 from asyncio import Event, wait_for
-from contextlib import asynccontextmanager, AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from tests.config import ANDROID_DEVICE_TMP
@@ -12,7 +12,7 @@ from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.process import Process, ProcessExecError
 from tests.utils.testing import get_current_test_log_path
-from typing import AsyncIterator, Optional
+from typing import AsyncGenerator, Optional
 
 PCAP_FILE_PATH = {
     TargetOS.Linux: "/dump.pcap",
@@ -74,9 +74,9 @@ class TcpDump:
         count: Optional[int] = None,
         session: bool = False,
     ) -> None:
-        assert (
-            connection.target_os != TargetOS.Windows
-        ), "tcpdump is not available on Windows, use PktmonCapture instead"
+        assert connection.target_os != TargetOS.Windows, (
+            "tcpdump is not available on Windows, use PktmonCapture instead"
+        )
         self.connection = connection
         self.interfaces = interfaces
         self.output_file = output_file
@@ -105,7 +105,8 @@ class TcpDump:
             # to file, everything works fine
             term_type=(
                 "xterm"
-                if self.connection.tag in [
+                if self.connection.tag
+                in [
                     ConnectionTag.VM_MAC,
                     ConnectionTag.VM_LINUX_NLX_1,
                     ConnectionTag.VM_LINUX_FULLCONE_GW_1,
@@ -141,7 +142,7 @@ class TcpDump:
             raise
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["TcpDump"]:
+    async def run(self) -> AsyncGenerator["TcpDump"]:
         start_time = datetime.now()
         async with self.process.run(self.on_stdout, self.on_stderr, True):
             await wait_for(self.start_event.wait(), TCPDUMP_START_EVENT_TIMEOUT_S)
@@ -332,7 +333,7 @@ class PktmonCapture:
                 )
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["PktmonCapture"]:
+    async def run(self) -> AsyncGenerator["PktmonCapture"]:
         start_time = datetime.now()
         # one session per machine: clear any leftover from a crashed run
         await self._exec_quiet(["pktmon", "stop"], ignore_failure=True)
@@ -448,12 +449,9 @@ def _bare_ip_ethertype(raw: bytes) -> Optional[int]:
 
 def _merge_windows_pcaps_sync(segment_paths: list[str], out_path: str) -> None:
     # scapy is only needed on the Windows capture path; import lazily.
-    from scapy.all import (  # pylint: disable=import-outside-toplevel
-        Ether,
-        PcapReader,
-        PcapWriter,
-        TCP,
-    )
+    from scapy.all import PcapReader, PcapWriter  # pylint: disable=import-outside-toplevel
+    from scapy.layers.inet import TCP  # pylint: disable=import-outside-toplevel
+    from scapy.layers.l2 import Ether  # pylint: disable=import-outside-toplevel
 
     synthetic_l2 = b"\x00" * 12  # zeroed dst+src MAC for wrapped bare-IP packets
     tmp_path = f"{out_path}.merge"

@@ -5,22 +5,22 @@ from contextlib import AsyncExitStack
 from dataclasses import asdict
 from tests import config
 from tests.helpers import SetupParameters, setup_environment
-from tests.helpers_vpn import connect_vpn, VpnConfig
+from tests.helpers_vpn import VpnConfig, connect_vpn
 from tests.utils.bindings import (
-    default_features,
     FeatureFirewall,
     Features,
     TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import new_connection_raw
 from tests.utils.iperf3 import (
-    IperfServer,
-    IperfClient,
-    Protocol,
-    UploadMetrics,
     DownloadMetrics,
+    IperfClient,
+    IperfServer,
+    Protocol,
     ThroughputUnit,
+    UploadMetrics,
 )
 from tests.utils.logger import log
 from tests.utils.router import IPStack

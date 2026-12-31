@@ -5,8 +5,8 @@ import pytest
 import shutil
 import subprocess
 from tests.conftest_helpers.pretest import (
-    copy_vm_binaries_if_needed,
     WindowsLeftoverGuard,
+    copy_vm_binaries_if_needed,
 )
 from tests.conftest_helpers.setup_checks import get_session_vm_marks
 from tests.helpers import SetupParameters
@@ -44,7 +44,8 @@ def _cancel_all_tasks(loop: asyncio.AbstractEventLoop):
 
 @pytest.fixture(scope="function")
 def event_loop():
-    loop = asyncio.get_event_loop_policy().new_event_loop()
+    # Preserve the configured policy on supported Python versions, including 3.10.
+    loop = asyncio.get_event_loop_policy().new_event_loop()  # ty: ignore[deprecated]
     try:
         yield loop
     finally:
@@ -102,8 +103,8 @@ def pytest_make_parametrize_id(config, val):
 
 async def kill_natlab_processes():
     if (
-        not "GITLAB_CI" in os.environ
-        and not "ENABLE_NATLAB_PROCESS_CLEANUP" in os.environ
+        "GITLAB_CI" not in os.environ
+        and "ENABLE_NATLAB_PROCESS_CLEANUP" not in os.environ
     ):
         return
 
@@ -172,8 +173,7 @@ def _skip_android_libfirewall_tests(items):
             item.add_marker(
                 pytest.mark.skip(
                     reason=(
-                        "libfirewall not available at"
-                        f" {android_vm_util.LIBFIREWALL_SO}"
+                        f"libfirewall not available at {android_vm_util.LIBFIREWALL_SO}"
                     )
                 )
             )

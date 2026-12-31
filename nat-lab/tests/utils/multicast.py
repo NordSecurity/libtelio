@@ -6,7 +6,7 @@ from tests.utils.connection import Connection, TargetOS
 from tests.utils.logger import log
 from tests.utils.process import Process
 from tests.utils.python import get_python_binary
-from typing import AsyncIterator, Optional
+from typing import AsyncGenerator, Optional
 
 
 def _get_multicast_script_path(connection: Connection) -> str:
@@ -80,7 +80,7 @@ class MulticastServer:
         log.info("MulticastServer is ready")
 
     @asynccontextmanager
-    async def run(self) -> AsyncIterator["MulticastServer"]:
+    async def run(self) -> AsyncGenerator["MulticastServer"]:
         log.info("MulticastServer starting")
         async with self._process.run(stdout_callback=self.on_stdout):
             await asyncio.sleep(0.1)

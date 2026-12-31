@@ -7,18 +7,18 @@ import pytest
 import pytest_asyncio
 from contextlib import AsyncExitStack
 from tests.helpers import (
+    Environment,
     SetupConnectionsParam,
     SetupParameters,
     setup_connections as _setup_connections,
     setup_environment as _setup_environment,
     setup_mesh_nodes as _setup_mesh_nodes,
-    Environment,
 )
 from tests.helpers_vpn import VpnConfig
 from tests.mesh_api import API
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import ConnectionManager
-from typing import AsyncGenerator, Callable, Awaitable, List, Optional, Tuple
+from typing import AsyncGenerator, Awaitable, Callable, List, Optional, Tuple
 
 
 # ---------------------------------------------------------------------------

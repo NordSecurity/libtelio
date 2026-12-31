@@ -1,21 +1,21 @@
 import asyncio
 import pytest
-from contextlib import asynccontextmanager, AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from tests.helpers import SetupParameters, ping_between_all_nodes, setup_mesh_nodes
 from tests.mesh_api import API
 from tests.utils.bindings import (
-    default_features,
-    features_with_endpoint_providers,
     EndpointProvider,
     StartConfig,
     TelioAdapterType,
+    default_features,
+    features_with_endpoint_providers,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import get_libtelio_binary_path
 from tests.utils.logger import log
 from tests.utils.output_notifier import OutputNotifier
 from tests.utils.router.windows_router import WindowsRouter
-from typing import AsyncIterator, List
+from typing import AsyncGenerator, List
 
 
 def _generate_setup_parameters(
@@ -71,7 +71,6 @@ async def test_start_with_tun_and_switch_it_at_runtime(alpha_tag) -> None:
     tun_name_prefix = "utun" if alpha_tag == ConnectionTag.VM_MAC else "tun"
 
     async with AsyncExitStack() as exit_stack:
-
         env = await setup_mesh_nodes(exit_stack, setup_params)
         alpha_client, _ = env.clients
         alpha, _ = env.nodes
@@ -132,7 +131,7 @@ async def test_start_named_ext_if_filter() -> None:
     async with AsyncExitStack() as exit_stack:
 
         @asynccontextmanager
-        async def start_tcli(node, conn, router) -> AsyncIterator:
+        async def start_tcli(node, conn, router) -> AsyncGenerator:
             output_notifier = OutputNotifier()
             started_event = asyncio.Event()
             output_notifier.notify_output(

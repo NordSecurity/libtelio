@@ -1,6 +1,6 @@
 import asyncio
 import re
-from .network_switcher import NetworkSwitcher, InterfaceState
+from .network_switcher import InterfaceState, NetworkSwitcher
 from dataclasses import dataclass
 from tests import config
 from tests.utils.command_grepper import CommandGrepper
@@ -29,9 +29,9 @@ class Interface:
         ipv4: Optional[str] = None,
     ):
         self.name = name
-        assert (
-            state is not None and state is not InterfaceState.Unknown
-        ), "Interface state init is only allowed if it's known"
+        assert state is not None and state is not InterfaceState.Unknown, (
+            "Interface state init is only allowed if it's known"
+        )
         self.__state = state
         self.ipv4 = ipv4
 
@@ -269,12 +269,12 @@ class NetworkSwitcherWindows(NetworkSwitcher):
         secondary_itf = Interface.find_interface_by_ipv4(
             interfaces, config.LAN_ADDR_MAP[connection.tag]["secondary"]
         )
-        assert (
-            primary_itf
-        ), f"Couldn't find primary VM interface on the interfaces list: {interfaces}"
-        assert (
-            secondary_itf
-        ), f"Couldn't find secondary VM interface on the interfaces list: {interfaces}"
+        assert primary_itf, (
+            f"Couldn't find primary VM interface on the interfaces list: {interfaces}"
+        )
+        assert secondary_itf, (
+            f"Couldn't find secondary VM interface on the interfaces list: {interfaces}"
+        )
 
         return NetworkSwitcherWindows(
             connection,

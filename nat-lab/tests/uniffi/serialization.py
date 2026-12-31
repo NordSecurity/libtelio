@@ -1,7 +1,7 @@
 # mypy: ignore-errors
 import enum
 import inspect
-import Pyro5.api  # type: ignore
+import Pyro5.api
 
 
 # This function sets up serialization and deserialization for all public classes and enums in a module

@@ -1,6 +1,6 @@
 import asyncssh
 import os
-from tests.config import get_root_path, LIBTELIO_BINARY_PATH_VM_MAC, UNIFFI_PATH_VM_MAC
+from tests.config import LIBTELIO_BINARY_PATH_VM_MAC, UNIFFI_PATH_VM_MAC, get_root_path
 from tests.utils.connection import Connection
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError

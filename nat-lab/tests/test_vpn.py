@@ -2,22 +2,22 @@ import asyncio
 import pytest
 from tests import config
 from tests.helpers import SetupParameters
-from tests.helpers_vpn import connect_vpn, VpnConfig
+from tests.helpers_vpn import VpnConfig, connect_vpn
 from tests.uniffi import FeatureFirewall, FirewallBlacklistTuple, IpProtocol
-from tests.utils import testing, stun
+from tests.utils import stun, testing
 from tests.utils.bindings import (
-    default_features,
     Features,
     TelioAdapterType,
-    generate_secret_key,
+    default_features,
     generate_public_key,
+    generate_secret_key,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_tracker import (
     ConnectionTracker,
-    TCPStateSequence as ConnTrackerTCPStateSequence,
     FiveTuple,
     TcpState,
+    TCPStateSequence as ConnTrackerTCPStateSequence,
 )
 from tests.utils.connection_util import generate_connection_tracker_config
 from tests.utils.netcat import NetCatClient
@@ -569,7 +569,6 @@ class TestSingleVpn2Node:
                 )
             ],
         ).run() as conntrack:
-
             with pytest.raises(ProcessExecError):
                 await beta_connection.create_process(["curl", serv_ip]).execute()
 
@@ -778,9 +777,9 @@ class TestSingleVpn1Node:
         await ping(client_conn, config.PHOTO_ALBUM_IP, 5)
 
         ip = await stun.get(client_conn, config.STUN_SERVER)
-        assert (
-            ip == config.WG_SERVER["ipv4"]
-        ), f"wrong public IP when connected to VPN {ip}"
+        assert ip == config.WG_SERVER["ipv4"], (
+            f"wrong public IP when connected to VPN {ip}"
+        )
 
     @pytest.mark.asyncio
     # NEP_TUN only: the firewall outbound reject path is wired into the NepTUN

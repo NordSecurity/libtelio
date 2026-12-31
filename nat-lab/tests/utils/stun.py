@@ -1,9 +1,9 @@
 import asyncio
 import re
-from tests.config import STUN_BINARY_PATH_WINDOWS, STUN_BINARY_PATH_MAC
+from tests.config import STUN_BINARY_PATH_MAC, STUN_BINARY_PATH_WINDOWS
 from tests.utils import testing
 from tests.utils.connection import Connection, TargetOS
-from tests.utils.router import IPProto, REG_IPV6ADDR, get_ip_address_type
+from tests.utils.router import REG_IPV6ADDR, IPProto, get_ip_address_type
 from typing import Optional
 
 # For Linux, use the standard `stunclient` available on most distributions.
@@ -26,16 +26,16 @@ async def get(
     path = ""
 
     if connection.target_os == TargetOS.Windows:
-        assert (
-            stun_server_port == 3478
-        ), "Non-standard Stun ports are supported only on Linux"
+        assert stun_server_port == 3478, (
+            "Non-standard Stun ports are supported only on Linux"
+        )
 
         path = STUN_BINARY_PATH_WINDOWS
 
     elif connection.target_os == TargetOS.Mac:
-        assert (
-            stun_server_port == 3478
-        ), "Non-standard Stun ports are supported only on Linux"
+        assert stun_server_port == 3478, (
+            "Non-standard Stun ports are supported only on Linux"
+        )
 
         path = STUN_BINARY_PATH_MAC
 

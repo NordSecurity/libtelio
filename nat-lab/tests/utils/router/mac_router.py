@@ -1,8 +1,8 @@
-from .router import Router, IPStack, IPProto
+from .router import IPProto, IPStack, Router
 from contextlib import asynccontextmanager
 from tests.config import LIBTELIO_IPV6_WG_SUBNET
 from tests.utils.connection import Connection
-from typing import AsyncIterator, List
+from typing import AsyncGenerator, List
 
 
 class MacRouter(Router):
@@ -215,39 +215,45 @@ class MacRouter(Router):
 
     @asynccontextmanager
     async def disable_path(
-        self, address: str  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        address: str,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def break_tcp_conn_to_host(
-        self, address: str  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        address: str,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def break_udp_conn_to_host(
-        self, address: str  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        address: str,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def block_udp_port(
-        self, port: int  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        port: int,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
     async def block_tcp_port(
-        self, port: int  # pylint: disable=unused-argument
-    ) -> AsyncIterator:
+        self,
+        port: int,  # pylint: disable=unused-argument
+    ) -> AsyncGenerator:
         yield
 
     @asynccontextmanager
-    async def reset_upnpd(self) -> AsyncIterator:
+    async def reset_upnpd(self) -> AsyncGenerator:
         yield
 
     def set_interface_name(
-        self, new_interface_name: str  # pylint: disable=unused-argument
+        self,
+        new_interface_name: str,  # pylint: disable=unused-argument
     ) -> None:
         self._interface_name = new_interface_name

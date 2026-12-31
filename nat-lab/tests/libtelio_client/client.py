@@ -1,7 +1,8 @@
+import async_timeout
 import asyncio
 import os
 import platform
-import Pyro5.errors  # type: ignore
+import Pyro5.errors
 import re
 import uuid
 from collections import Counter
@@ -39,7 +40,7 @@ from tests.utils.router.linux_router import (
     LinuxRouter,
 )
 from tests.utils.router.windows_router import WindowsRouter
-from typing import AsyncIterator, List, Optional
+from typing import AsyncGenerator, List, Optional
 
 DEVICE_STOP_TIMEOUT = 30
 COVERAGE_EXIT_TIMEOUT = 10
@@ -132,7 +133,7 @@ class Client:
         self,
         meshnet_config: Optional[Config] = None,
         enable_perf: Optional[bool] = False,
-    ) -> AsyncIterator["Client"]:
+    ) -> AsyncGenerator["Client", None]:
         async def on_stdout(stdout: str) -> None:
             supress_print_list = [
                 "- no login.",
@@ -265,7 +266,7 @@ class Client:
                     self._node.name,
                 )
                 try:
-                    async with asyncio.timeout(DEVICE_STOP_TIMEOUT):
+                    async with async_timeout.timeout(DEVICE_STOP_TIMEOUT):
                         await self.stop_device()
                         self._quit = True
                 except Exception as e:  # pylint: disable=broad-exception-caught

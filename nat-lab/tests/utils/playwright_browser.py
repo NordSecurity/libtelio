@@ -6,7 +6,7 @@ from tests.config import LAN_ADDR_MAP
 from tests.utils.connection import ConnectionTag
 from tests.utils.logger import log
 from tests.utils.testing import get_current_test_log_path
-from typing import AsyncIterator
+from typing import AsyncGenerator
 
 PLAYWRIGHT_RUNNER_HOST = LAN_ADDR_MAP[ConnectionTag.DOCKER_PLAYWRIGHT_RUNNER_1][
     "primary"
@@ -17,7 +17,7 @@ PLAYWRIGHT_RUNNER_WS = f"ws://{PLAYWRIGHT_RUNNER_HOST}:{PLAYWRIGHT_RUNNER_PORT}/
 
 
 @asynccontextmanager
-async def remote_browser() -> AsyncIterator[Browser]:
+async def remote_browser() -> AsyncGenerator[Browser]:
     async with async_playwright() as p:
         browser = await p.chromium.connect(PLAYWRIGHT_RUNNER_WS)
         try:
@@ -27,7 +27,7 @@ async def remote_browser() -> AsyncIterator[Browser]:
 
 
 @asynccontextmanager
-async def remote_page() -> AsyncIterator[Page]:
+async def remote_page() -> AsyncGenerator[Page]:
     async with remote_browser() as browser:
         context: BrowserContext = await browser.new_context(ignore_https_errors=True)
         try:

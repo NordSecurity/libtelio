@@ -2,12 +2,12 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 from dataclasses_json import (
-    dataclass_json,
-    Undefined,
     DataClassJsonMixin,
+    Undefined,
     config as json_config,
+    dataclass_json,
 )
-from flatten_json import flatten  # type: ignore
+from flatten_json import flatten
 from tests.utils.logger import log
 
 DEFAULT_TABLE_NAME = "queue_elements"

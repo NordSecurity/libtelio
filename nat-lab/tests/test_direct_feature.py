@@ -1,6 +1,6 @@
 import pytest
-from tests.helpers import SetupParameters, Environment
-from tests.utils.bindings import features_with_endpoint_providers, EndpointProvider
+from tests.helpers import Environment, SetupParameters
+from tests.utils.bindings import EndpointProvider, features_with_endpoint_providers
 from typing import List
 
 ALL_DIRECT_FEATURES = [

@@ -5,69 +5,69 @@ import pytest
 from contextlib import AsyncExitStack
 from pathlib import Path
 from tests.config import (
-    WG_SERVER,
-    STUN_SERVER,
-    STUNV6_SERVER,
     DERP_PRIMARY,
     DERP_SECONDARY,
     DERP_TERTIARY,
+    STUN_SERVER,
+    STUNV6_SERVER,
+    WG_SERVER,
 )
 from tests.helpers import connectivity_stack
 from tests.libtelio_client import Client
 from tests.log_collector import copy_file, find_files, get_log_without_flush
 from tests.mesh_api import API, Node
-from tests.utils import testing, stun
+from tests.utils import stun, testing
 from tests.utils.analytics import (
-    fetch_moose_events,
     DERP_BIT,
-    Event,
-    WG_BIT,
     IPV4_BIT,
     IPV6_BIT,
+    WG_BIT,
+    Event,
+    fetch_moose_events,
 )
 from tests.utils.analytics.event_validator import (
+    ALPHA_FINGERPRINT,
+    BETA_FINGERPRINT,
+    GAMMA_FINGERPRINT,
+    NODES_FINGERPRINTS,
     CategoryValidator,
     ConnectivityMatrixValidator,
     DerpConnInfoValidator,
-    ExternalLinksValidator,
     EventValidator,
+    ExternalLinksValidator,
     FingerprintValidator,
     MembersValidator,
     NameValidator,
     NatTraversalConnInfoValidator,
     ReceivedDataValidator,
-    RttValidator,
-    RttLossValidator,
     Rtt6LossValidator,
     Rtt6Validator,
+    RttLossValidator,
+    RttValidator,
     SentDataValidator,
-    ALPHA_FINGERPRINT,
-    BETA_FINGERPRINT,
-    GAMMA_FINGERPRINT,
-    NODES_FINGERPRINTS,
 )
 from tests.utils.bindings import (
-    default_features,
-    Features,
-    FeatureQoS,
-    FeatureEndpointProvidersOptimization,
     EndpointProvider,
-    RttType,
-    PathType,
+    FeatureEndpointProvidersOptimization,
+    FeatureQoS,
+    Features,
     NodeState,
+    PathType,
     RelayState,
+    RttType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.connection_util import (
-    generate_connection_tracker_config,
-    new_connection_with_conn_tracker,
-    new_connection_by_tag,
     add_outgoing_packets_delay,
+    generate_connection_tracker_config,
+    new_connection_by_tag,
+    new_connection_with_conn_tracker,
 )
 from tests.utils.logger import log
 from tests.utils.moose import MOOSE_DB_TIMEOUT_MS, MOOSE_LOGS_DIR
 from tests.utils.ping import ping
-from tests.utils.router import IPStack, IPProto
+from tests.utils.router import IPProto, IPStack
 from tests.utils.telio_log_notifier import TelioLogNotifier
 from tests.utils.testing import get_current_test_log_path
 from typing import List, Optional
@@ -1994,7 +1994,6 @@ async def test_lana_same_meshnet_id_is_reported_after_a_restart(
             telio_features=build_telio_features(),
             fingerprint=BETA_FINGERPRINT,
         ).run(api.get_meshnet_config(beta.id)) as client_beta:
-
             await client_beta.analytics.trigger_event_collection()
             beta_events = await wait_for_event_dump(
                 connection_beta, BETA_EVENTS_PATH, nr_events=1

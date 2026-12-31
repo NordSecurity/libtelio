@@ -3,14 +3,14 @@ import itertools
 import pytest
 from contextlib import AsyncExitStack
 from tests import timeouts
-from tests.helpers import SetupParameters, setup_mesh_nodes, Environment
+from tests.helpers import Environment, SetupParameters, setup_mesh_nodes
 from tests.utils.bindings import (
-    features_with_endpoint_providers,
     EndpointProvider,
-    PathType,
-    TelioAdapterType,
     NodeState,
+    PathType,
     RelayState,
+    TelioAdapterType,
+    features_with_endpoint_providers,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import generate_connection_tracker_config

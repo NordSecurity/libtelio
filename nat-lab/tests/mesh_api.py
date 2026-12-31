@@ -7,15 +7,15 @@ import time
 import uuid
 from ipaddress import ip_address
 from tests.config import DERP_SERVERS, LIBTELIO_IPV6_WG_SUBNET, WG_SERVERS
-from tests.utils.bindings import Config, Server, Peer, PeerBase
+from tests.utils.bindings import Config, Peer, PeerBase, Server
 from tests.utils.logger import log
-from tests.utils.router import IPStack, IPProto, get_ip_address_type
-from typing import Dict, Any, List, Tuple, Optional
+from tests.utils.router import IPProto, IPStack, get_ip_address_type
+from typing import Any, Dict, List, Optional, Tuple
 
 if platform.machine() != "x86_64":
     import tests.pure_wg as Key
 else:
-    from python_wireguard import Key  # type: ignore
+    from python_wireguard import Key
 
 
 GREEK_ALPHABET = [
@@ -197,7 +197,9 @@ class Node:
     def __str__(self):
         node_dict = vars(self).copy()
         node_dict["firewall_rules"] = {
-            key: rule.to_dict() if hasattr(rule, "to_dict") else str(rule)
+            key: to_dict()
+            if callable(to_dict := getattr(rule, "to_dict", None))
+            else str(rule)
             for key, rule in self.firewall_rules.items()
         }
         node_dict["ip_stack"] = (

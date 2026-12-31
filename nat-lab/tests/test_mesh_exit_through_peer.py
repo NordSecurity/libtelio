@@ -2,16 +2,16 @@ import asyncio
 import pytest
 from contextlib import AsyncExitStack
 from tests import config
-from tests.helpers import setup_api, setup_mesh_nodes, SetupParameters
+from tests.helpers import SetupParameters, setup_api, setup_mesh_nodes
 from tests.libtelio_client import Client
 from tests.mesh_api import API
-from tests.utils import testing, stun
+from tests.utils import stun, testing
 from tests.utils.bindings import (
-    default_features,
-    PathType,
     NodeState,
+    PathType,
     RelayState,
     TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import ConnectionTag
 from tests.utils.connection_util import (
@@ -187,12 +187,12 @@ async def test_mesh_exit_through_peer(
             timeout=None,
             return_when=asyncio.FIRST_COMPLETED,
         )
-        assert (
-            any_other_state_task in pending
-        ), "Other events besides disconnect from beta happened after disabling meshnet"
-        assert (
-            disconnect_task in done
-        ), "disconnect from beta never happened after disabling meshnet"
+        assert any_other_state_task in pending, (
+            "Other events besides disconnect from beta happened after disabling meshnet"
+        )
+        assert disconnect_task in done, (
+            "disconnect from beta never happened after disabling meshnet"
+        )
 
         with pytest.raises(asyncio.TimeoutError):
             await client_alpha.events.wait_for_event_peer(

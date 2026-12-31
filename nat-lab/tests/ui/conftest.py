@@ -63,9 +63,7 @@ async def nordvpnlite(gateway_connection):  # pylint: disable=redefined-outer-na
 
 
 @pytest_asyncio.fixture
-async def nordvpnlite_settings_page(
-    browser_page, gw_tag
-):  # pylint: disable=redefined-outer-name
+async def nordvpnlite_settings_page(browser_page, gw_tag):  # pylint: disable=redefined-outer-name
     settings = NordVpnLiteSettingsPage(browser_page, luci_base_url(gw_tag))
     await settings.login()
     await settings.open()
@@ -118,9 +116,7 @@ async def trusted_core_api_cert(
 
 
 @pytest_asyncio.fixture
-async def prepare_nordvpnlite_env(
-    nordvpnlite, clean_service_state
-):  # pylint: disable=redefined-outer-name,unused-argument
+async def prepare_nordvpnlite_env(nordvpnlite, clean_service_state):  # pylint: disable=redefined-outer-name,unused-argument
     """Register the peer with core-api and store its token on the gateway."""
     core_api_host = urlparse(CORE_API_URL).hostname or CORE_API_URL
     await wait_for_router_dns(nordvpnlite.connection, core_api_host)

@@ -326,15 +326,15 @@ async def test_no_burst_after_system_suspend(
     # transition reported by the monitor is the proof the VM really suspended.
     await _qemu_monitor(container, "stop")
     try:
-        assert await _wait_for_run_state(
-            container, "paused"
-        ), f"{container} did not suspend (QEMU never reported 'paused')"
+        assert await _wait_for_run_state(container, "paused"), (
+            f"{container} did not suspend (QEMU never reported 'paused')"
+        )
         await asyncio.sleep(SUSPEND_DURATION_S)
     finally:
         await _qemu_monitor(container, "cont")
-    assert await _wait_for_run_state(
-        container, "running"
-    ), f"{container} did not resume after 'cont'"
+    assert await _wait_for_run_state(container, "running"), (
+        f"{container} did not resume after 'cont'"
+    )
 
     assert isinstance(connection_alpha, SshConnection)
     await _reconnect_when_ready(connection_alpha)

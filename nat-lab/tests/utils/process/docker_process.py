@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.logger import log
 from tests.utils.moose import MOOSE_LOGS_DIR
-from typing import List, Optional, AsyncIterator
+from typing import AsyncGenerator, List, Optional
 
 _PROCESS_START_TIMEOUT = 10.0  # seconds to wait for exec PID to appear
 
@@ -81,7 +81,8 @@ class DockerProcess(Process):
             raise
         if self._execute is None:
             return self
-        async with self._execute.start() as exe_stream:
+        # aiodocker's __aexit__ annotations incorrectly exclude None.
+        async with self._execute.start() as exe_stream:  # ty: ignore[invalid-context-manager]
             self._stream = exe_stream
             self._stdin_ready.set()
             try:
@@ -197,7 +198,7 @@ class DockerProcess(Process):
         stdout_callback: Optional[StreamCallback] = None,
         stderr_callback: Optional[StreamCallback] = None,
         privileged: bool = False,
-    ) -> AsyncIterator["DockerProcess"]:
+    ) -> AsyncGenerator["DockerProcess"]:
         async def mark_as_done():
             try:
                 await self.execute(stdout_callback, stderr_callback, privileged)

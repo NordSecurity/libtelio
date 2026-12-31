@@ -9,23 +9,23 @@ from tests import config, timeouts
 from tests.config import DERP_SERVERS
 from tests.helpers import (
     Environment,
+    SetupParameters,
     ping_between_all_nodes,
     setup_mesh_nodes,
-    SetupParameters,
 )
 from tests.mesh_api import Node
 from tests.utils.asyncio_util import run_async_context
 from tests.utils.bindings import (
-    Features,
-    default_features,
-    FeatureLana,
-    FeatureSkipUnresponsivePeers,
-    FeatureEndpointProvidersOptimization,
     EndpointProvider,
-    PathType,
-    TelioAdapterType,
+    FeatureEndpointProvidersOptimization,
+    FeatureLana,
+    Features,
+    FeatureSkipUnresponsivePeers,
     NodeState,
+    PathType,
     RelayState,
+    TelioAdapterType,
+    default_features,
 )
 from tests.utils.connection import Connection, ConnectionTag
 from tests.utils.logger import log
@@ -173,7 +173,8 @@ async def _disable_direct_connection(env: Environment, reflexive_ips: List[str])
             marks=(
                 pytest.mark.fullcone
                 if any(
-                    conn_tag in [
+                    conn_tag
+                    in [
                         ConnectionTag.DOCKER_FULLCONE_CLIENT_1,
                         ConnectionTag.DOCKER_FULLCONE_CLIENT_2,
                     ]
@@ -236,12 +237,12 @@ async def test_direct_working_paths(
         ):
             if client.is_node(node):
                 continue
-            possible_relay_events[conn.connection][node] = (
-                await exit_stack.enter_async_context(
-                    run_async_context(
-                        client.events.wait_for_event_peer(
-                            node.public_key, [NodeState.CONNECTED], [PathType.RELAY]
-                        )
+            possible_relay_events[conn.connection][
+                node
+            ] = await exit_stack.enter_async_context(
+                run_async_context(
+                    client.events.wait_for_event_peer(
+                        node.public_key, [NodeState.CONNECTED], [PathType.RELAY]
                     )
                 )
             )
@@ -705,7 +706,8 @@ UHP_FAILING_PATHS = [
         marks=(
             pytest.mark.fullcone
             if any(
-                conn_tag in [
+                conn_tag
+                in [
                     ConnectionTag.DOCKER_FULLCONE_CLIENT_1,
                     ConnectionTag.DOCKER_FULLCONE_CLIENT_2,
                 ]

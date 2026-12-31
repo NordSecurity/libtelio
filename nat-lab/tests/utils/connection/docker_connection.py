@@ -1,14 +1,14 @@
-from .connection import Connection, TargetOS, ConnectionTag, setup_ephemeral_ports
+from .connection import Connection, ConnectionTag, TargetOS, setup_ephemeral_ports
 from aiodocker import Docker
 from aiodocker.containers import DockerContainer
 from asyncio import to_thread
 from contextlib import asynccontextmanager
 from logging import DEBUG, INFO
-from subprocess import run, DEVNULL
+from subprocess import DEVNULL, run
 from tests.config import LINUX_INTERFACE_NAME
 from tests.utils.logger import log
-from tests.utils.process import Process, DockerProcess, ProcessExecError
-from typing import List, Type, Dict, AsyncIterator
+from tests.utils.process import DockerProcess, Process, ProcessExecError
+from typing import AsyncGenerator, Dict, List, Type
 from typing_extensions import Self
 from uuid import uuid4
 
@@ -150,7 +150,7 @@ class DockerConnection(Connection):
     @asynccontextmanager
     async def new_connection(
         cls: Type[Self], docker: Docker, tag: ConnectionTag
-    ) -> AsyncIterator["DockerConnection"]:
+    ) -> AsyncGenerator["DockerConnection"]:
         async with cls(
             await docker.containers.get(container_id(tag)), tag
         ) as connection:
@@ -229,6 +229,7 @@ class DockerConnection(Connection):
             await self.create_process(
                 ["ip", "link", "delete", LINUX_INTERFACE_NAME], quiet=True
             ).execute()
+        # ruff: disable[E722]
         except:
             pass  # Most of the time there will be no interface to be deleted
 
@@ -263,7 +264,7 @@ def backing_container_id(tag: ConnectionTag) -> str:
 
 
 @asynccontextmanager
-async def paused_container(tag: ConnectionTag) -> AsyncIterator[None]:
+async def paused_container(tag: ConnectionTag) -> AsyncGenerator[None]:
     """Freeze the docker container hosting `tag` (cgroup freezer) for the scope.
 
     While frozen the container's processes are suspended and do no work, but the

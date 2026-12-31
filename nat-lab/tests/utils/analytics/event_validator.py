@@ -239,9 +239,9 @@ class NatTraversalConnInfoValidator(Validator):
             nat_traversal_conn_info_list_len = len(
                 value.nat_traversal_conn_info.split(",")
             )
-            assert (
-                nat_traversal_conn_info_list_len == self._count
-            ), nat_traversal_conn_info_list_len
+            assert nat_traversal_conn_info_list_len == self._count, (
+                nat_traversal_conn_info_list_len
+            )
             return self._validator.validate(value.nat_traversal_conn_info)
         return True
 

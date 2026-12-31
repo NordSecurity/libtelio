@@ -1,11 +1,11 @@
 import secrets
-from .router import Router, IPStack, IPProto, get_ip_address_type
+from .router import IPProto, IPStack, Router, get_ip_address_type
 from contextlib import asynccontextmanager
 from tests import config
 from tests.utils.connection import Connection
 from tests.utils.logger import log
 from tests.utils.process import ProcessExecError
-from typing import AsyncIterator, List
+from typing import AsyncGenerator, List
 
 # An arbitrary routing table id. Must be unique on the system.
 ROUTING_TABLE_ID = "73110"  # TELIO
@@ -366,7 +366,7 @@ class LinuxRouter(Router):
                 log.warning(exception.stderr)
 
     @asynccontextmanager
-    async def disable_path(self, address: str) -> AsyncIterator:
+    async def disable_path(self, address: str) -> AsyncGenerator:
         addr_proto = get_ip_address_type(address)
         assert addr_proto, "Incorrect address passed to disable_path"
 
@@ -456,7 +456,7 @@ class LinuxRouter(Router):
                     raise
 
     @asynccontextmanager
-    async def break_tcp_conn_to_host(self, address: str) -> AsyncIterator:
+    async def break_tcp_conn_to_host(self, address: str) -> AsyncGenerator:
         addr_proto = self.check_ip_address(address)
 
         if addr_proto is None:
@@ -517,7 +517,7 @@ class LinuxRouter(Router):
                     raise
 
     @asynccontextmanager
-    async def break_udp_conn_to_host(self, address: str) -> AsyncIterator:
+    async def break_udp_conn_to_host(self, address: str) -> AsyncGenerator:
         addr_proto = self.check_ip_address(address)
 
         if addr_proto is None:
@@ -580,7 +580,7 @@ class LinuxRouter(Router):
     # This function blocks outgoing data for a specific port to simulate permission denied error for the socket bound to that port.
     # It was added for LLT-4980, to test a specific code path in proxy.rs
     @asynccontextmanager
-    async def block_udp_port(self, port: int) -> AsyncIterator:
+    async def block_udp_port(self, port: int) -> AsyncGenerator:
         await self._connection.create_process(
             [
                 "iptables",
@@ -626,7 +626,7 @@ class LinuxRouter(Router):
                     raise
 
     @asynccontextmanager
-    async def block_tcp_port(self, port: int) -> AsyncIterator:
+    async def block_tcp_port(self, port: int) -> AsyncGenerator:
         await self._connection.create_process(
             [
                 "iptables",
@@ -672,7 +672,7 @@ class LinuxRouter(Router):
                     raise
 
     @asynccontextmanager
-    async def reset_upnpd(self) -> AsyncIterator:
+    async def reset_upnpd(self) -> AsyncGenerator:
         await self._connection.create_process(
             ["killall", "-w", "upnpd"], quiet=True
         ).execute()

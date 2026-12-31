@@ -1,36 +1,36 @@
 import asyncio
 import pytest
 import re
-from contextlib import asynccontextmanager, AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from tests import config
 from tests.helpers import (
+    SetupParameters,
     setup_connections,
     setup_environment,
     setup_mesh_nodes,
-    SetupParameters,
 )
 from tests.utils import stun
 from tests.utils.asyncio_util import run_async_contexts
 from tests.utils.bindings import (
+    EndpointProvider,
+    NodeState,
+    PathType,
+    RelayState,
+    TelioAdapterType,
     default_features,
     features_with_endpoint_providers,
-    EndpointProvider,
-    PathType,
-    TelioAdapterType,
-    NodeState,
-    RelayState,
 )
-from tests.utils.connection import Connection, TargetOS, ConnectionTag
+from tests.utils.connection import Connection, ConnectionTag, TargetOS
 from tests.utils.network_switcher.network_switcher import NetworkSwitcher
 from tests.utils.network_switcher.network_switcher_windows import (
     Interface as WinInterface,
-    NetworkSwitcherWindows,
     InterfaceState,
+    NetworkSwitcherWindows,
 )
 from tests.utils.ping import ping
 from tests.utils.process import ProcessExecError
-from typing import AsyncIterator
-from unittest.mock import Mock, AsyncMock, patch
+from typing import AsyncGenerator
+from unittest.mock import AsyncMock, Mock, patch
 
 
 @pytest.mark.asyncio
@@ -229,7 +229,7 @@ async def _mac_if_for_gw(connection: Connection, network: str) -> str:
 @asynccontextmanager
 async def _mac_decoy_interface(
     connection: Connection, network_switcher: NetworkSwitcher
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     # Secondary interface goes first in service order, but has no router.
     # Yields the primary interface name.
     primary = await _mac_if_for_gw(connection, "primary")
@@ -789,9 +789,8 @@ Configuration for interface "Loopback Pseudo-Interface 1"
                     "0.0.0.0/0",
                     (
                         mock_primary.name
-                        if gateway == config.GW_ADDR_MAP[ConnectionTag.VM_WINDOWS_1][
-                            "primary"
-                        ]
+                        if gateway
+                        == config.GW_ADDR_MAP[ConnectionTag.VM_WINDOWS_1]["primary"]
                         else mock_secondary.name
                     ),
                     f"nexthop={gateway}",
