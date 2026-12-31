@@ -15,9 +15,17 @@ use crate::{
     tcp_fallback::tcp_fallback,
     upstream::{UpstreamCursor, UpstreamList},
 };
-use pnet_packet::dns::{DnsPacket, MutableDnsPacket};
+use pnet_packet::{
+    dns::{DnsPacket, DnsQuery, MutableDnsPacket, Retcodes},
+    FromPacket, Packet,
+};
 use rand::RngExt;
-use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    collections::{hash_map::Entry, HashMap},
+    net::SocketAddr,
+    sync::Arc,
+    time::Duration,
+};
 use telio_utils::{sleep_until, telio_log_debug, telio_log_warn, Instant};
 use tokio::{
     net::UdpSocket,
@@ -79,8 +87,8 @@ struct PendingQuery {
     query_bytes: Vec<u8>,
     /// Failover cursor over the upstream list
     upstream_cursor: UpstreamCursor,
-    /// Upstream the query was last sent to
-    sent_to: SocketAddr,
+    /// Upstreams the query was sent to
+    sent_to: Vec<SocketAddr>,
     /// Channel to send the response back to the caller
     respond_to: oneshot::Sender<Result<UpstreamReply, ForwardError>>,
     /// Instant when the current upstream times out
@@ -99,6 +107,32 @@ pub(crate) fn get_dns_id(packet: &[u8]) -> Result<u16, ForwardError> {
 /// True if the TC flag is set in the DNS header
 pub(crate) fn is_truncated(packet: &[u8]) -> bool {
     DnsPacket::new(packet).is_some_and(|p| p.get_is_truncated() == 1)
+}
+
+fn first_question(packet: &DnsPacket) -> Option<DnsQuery> {
+    packet.get_queries_iter().next().map(|q| q.from_packet())
+}
+
+/// True if `reply` can be an answer to the question of `query`
+fn question_matches(query: &[u8], reply: &DnsPacket) -> bool {
+    let asked = DnsPacket::new(query).and_then(|q| first_question(&q));
+    match (asked, first_question(reply)) {
+        (Some(asked), Some(echoed)) => {
+            echoed.qname.eq_ignore_ascii_case(&asked.qname)
+                && echoed.qtype == asked.qtype
+                && echoed.qclass == asked.qclass
+        }
+        // Some servers leave the question out of truncated and error replies
+        (Some(_), None) => {
+            reply.get_is_truncated() == 1
+                || !matches!(
+                    reply.get_rcode(),
+                    Retcodes::NoError | Retcodes::RecordNotExists
+                )
+        }
+        // The client sent no readable question
+        (None, _) => true,
+    }
 }
 
 /// Overwrite the 16-bit transaction ID of a DNS packet
@@ -212,12 +246,8 @@ impl UdpForwarder {
                 result = socket.recv_from(&mut recv_buf) => {
                     match result {
                         Ok((n, src)) => {
-                            // validate the src IP
-                            let is_known_upstream = {
-                                let state = upstreams.lock().await;
-                                state.addrs().iter().any(|u| u.ip() == src.ip())
-                            };
-                            if !is_known_upstream {
+                            // validate the src address
+                            if !upstreams.lock().await.addrs().contains(&src) {
                                 telio_log_debug!("Received DNS response from unknown source: {src}, ignoring");
                                 continue;
                             }
@@ -306,7 +336,7 @@ impl UdpForwarder {
                 original_id,
                 query_bytes: rewritten_bytes,
                 upstream_cursor,
-                sent_to: upstream_addr,
+                sent_to: vec![upstream_addr],
                 respond_to: msg.respond_to,
                 upstream_deadline: upstream_deadline(upstream_timeout, query_deadline),
                 query_deadline,
@@ -335,55 +365,56 @@ impl UdpForwarder {
         upstream_timeout: Duration,
         pending: &mut HashMap<u16, PendingQuery>,
     ) {
-        let internal_id = match get_dns_id(response_bytes) {
-            Ok(id) => id,
-            Err(e) => {
-                telio_log_debug!("Failed to get response ID: {e}");
-                return;
-            }
+        let Some(mut response) = MutableDnsPacket::new(response_bytes) else {
+            telio_log_debug!("Dropping short response from {src}");
+            return;
         };
+        let internal_id = response.get_id();
 
-        let truncated = is_truncated(response_bytes);
-        if truncated {
-            if let Some(stale) = pending
-                .get(&internal_id)
-                .filter(|e| e.sent_to.ip() != src.ip())
-            {
-                telio_log_debug!(
-                    "Dropping truncated response for request: {internal_id} from {src}, sent to {}",
-                    stale.sent_to
-                );
-                return;
-            }
+        if response.get_is_response() == 0 {
+            telio_log_debug!("Dropping non response for request: {internal_id} from {src}");
+            return;
         }
 
-        let entry = match pending.remove(&internal_id) {
-            Some(e) => e,
-            None => {
-                telio_log_debug!("Received response for unknown ID: {internal_id}");
-                return;
-            }
+        let Entry::Occupied(slot) = pending.entry(internal_id) else {
+            telio_log_debug!("Received response for unknown ID: {internal_id}");
+            return;
         };
+
+        if !slot.get().sent_to.contains(&src) {
+            telio_log_debug!(
+                "Dropping response for request: {internal_id} from {src}, sent to {:?}",
+                slot.get().sent_to
+            );
+            return;
+        }
+
+        if !question_matches(&slot.get().query_bytes, &response.to_immutable()) {
+            telio_log_debug!(
+                "Dropping response for request: {internal_id} from {src}, question differs"
+            );
+            return;
+        }
+
+        let entry = slot.remove();
 
         if entry.respond_to.is_closed() {
             telio_log_debug!("Caller dropped for request: {internal_id}");
             return;
         }
 
-        if let Err(e) = set_dns_id(response_bytes, entry.original_id) {
-            send_channel_response!(entry.respond_to, Err(e));
-            return;
-        }
+        response.set_id(entry.original_id);
+        let reply = response.packet().to_vec();
 
-        let reply = if truncated {
+        let reply = if response.get_is_truncated() == 1 {
             telio_log_debug!("Truncated response for request: {internal_id}, retrying over TCP");
             UpstreamReply::Truncated {
-                reply: response_bytes.to_vec(),
-                upstream: entry.sent_to,
+                reply,
+                upstream: src,
                 deadline: upstream_deadline(upstream_timeout, entry.query_deadline),
             }
         } else {
-            UpstreamReply::Answer(response_bytes.to_vec())
+            UpstreamReply::Answer(reply)
         };
         send_channel_response!(entry.respond_to, Ok(reply));
     }
@@ -439,7 +470,7 @@ impl UdpForwarder {
                     );
                     entry.upstream_deadline =
                         upstream_deadline(upstream_timeout, entry.query_deadline);
-                    entry.sent_to = next_upstream;
+                    entry.sent_to.push(next_upstream);
                     pending.insert(internal_id, entry);
                 }
                 Err(e) => {
@@ -495,6 +526,7 @@ pub(crate) mod tests {
         tcp_fallback::tests::{frame, read_frame, spawn_tcp_stub, TcpStubBehavior},
         upstream::tests::upstream_addr,
     };
+    use dns_parser::{Builder, QueryClass, QueryType};
     use std::collections::HashSet;
     use std::net::Ipv4Addr;
     use telio_model::constants::DNS_PORT;
@@ -508,6 +540,7 @@ pub(crate) mod tests {
     pub(crate) const BLACKHOLE_QUERY_TIMEOUT: Duration = Duration::from_millis(50);
     /// IPv6 destination on the IPv4-only forwarder socket fails `send_to` on every OS.
     const UNSENDABLE_UPSTREAM: &str = "[::1]:53";
+    const INTERNAL_ID: u16 = 0x0bad;
 
     pub(crate) fn make_dns_packet(id: u16, payload: &[u8]) -> Vec<u8> {
         let mut packet = id.to_be_bytes().to_vec();
@@ -521,10 +554,20 @@ pub(crate) mod tests {
             .set_is_truncated(1);
     }
 
+    fn as_response(query: &[u8]) -> Vec<u8> {
+        let mut response = query.to_vec();
+        MutableDnsPacket::new(&mut response)
+            .expect("packet shorter than DNS header")
+            .set_is_response(1);
+        response
+    }
+
     enum StubBehavior {
         Echo,
         /// Echo with the TC flag set
         EchoTruncated,
+        /// Echo after a delay
+        EchoAfter(Duration),
         BlackHole,
     }
 
@@ -542,10 +585,14 @@ pub(crate) mod tests {
 
             match behavior {
                 StubBehavior::Echo => {
-                    socket.send_to(&received, src).await.unwrap();
+                    socket.send_to(&as_response(&received), src).await.unwrap();
+                }
+                StubBehavior::EchoAfter(delay) => {
+                    tokio::time::sleep(delay).await;
+                    socket.send_to(&as_response(&received), src).await.unwrap();
                 }
                 StubBehavior::EchoTruncated => {
-                    let mut reply = received.clone();
+                    let mut reply = as_response(&received);
                     set_tc(&mut reply);
                     socket.send_to(&reply, src).await.unwrap();
                 }
@@ -593,7 +640,7 @@ pub(crate) mod tests {
             let mut buf = vec![0u8; 4096];
             for _ in 0..count {
                 let (n, src) = socket.recv_from(&mut buf).await.unwrap();
-                let mut reply = buf[..n].to_vec();
+                let mut reply = as_response(&buf[..n]);
                 set_tc(&mut reply);
                 socket.send_to(&reply, src).await.unwrap();
             }
@@ -620,7 +667,7 @@ pub(crate) mod tests {
             for _ in 0..count {
                 let (n, src) = socket.recv_from(&mut buf).await.unwrap();
                 let data = buf[..n].to_vec();
-                socket.send_to(&data, src).await.unwrap();
+                socket.send_to(&as_response(&data), src).await.unwrap();
                 received.push(data);
             }
             received
@@ -667,11 +714,37 @@ pub(crate) mod tests {
             original_id: 0,
             query_bytes: vec![],
             upstream_cursor: UpstreamList::default().new_cursor(),
-            sent_to: SocketAddr::from((Ipv4Addr::LOCALHOST, DNS_PORT)),
+            sent_to: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, DNS_PORT))],
             respond_to: oneshot::channel().0,
             upstream_deadline: Instant::now(),
             query_deadline: Instant::now(),
         }
+    }
+
+    fn dns_query(qname: &str, qtype: QueryType, qclass: QueryClass) -> Vec<u8> {
+        let mut builder = Builder::new_query(INTERNAL_ID, true);
+        builder.add_question(qname, false, qtype, qclass);
+        builder.build().unwrap()
+    }
+
+    /// Feed `datagram` from `src` to a query for example.com, A, IN sent to `upstream_addr(1)`
+    ///
+    /// True if the caller got it, otherwise the query is still pending.
+    fn is_delivered(src: SocketAddr, mut datagram: Vec<u8>) -> bool {
+        let (respond_to, mut caller) = oneshot::channel();
+        let entry = PendingQuery {
+            query_bytes: dns_query("example.com", QueryType::A, QueryClass::IN),
+            sent_to: vec![upstream_addr(1)],
+            respond_to,
+            ..dummy_pending()
+        };
+        let mut pending = HashMap::from([(INTERNAL_ID, entry)]);
+
+        UdpForwarder::handle_response(&mut datagram, src, UPSTREAM_TIMEOUT, &mut pending);
+
+        let delivered = matches!(caller.try_recv(), Ok(Ok(_)));
+        assert_eq!(delivered, pending.is_empty());
+        delivered
     }
 
     #[test]
@@ -750,6 +823,66 @@ pub(crate) mod tests {
         assert_eq!(allocate_id(&pending), None);
     }
 
+    #[test]
+    fn non_response_is_ignored() {
+        let query = dns_query("example.com", QueryType::A, QueryClass::IN);
+        assert!(!is_delivered(upstream_addr(1), query));
+    }
+
+    #[test]
+    fn reply_from_address_not_sent_to_is_ignored() {
+        let u1 = upstream_addr(1);
+        let other_port = SocketAddr::new(u1.ip(), u1.port() + 1);
+        let reply = as_response(&dns_query("example.com", QueryType::A, QueryClass::IN));
+        for src in [other_port, upstream_addr(2)] {
+            assert!(!is_delivered(src, reply.clone()), "{}", src);
+        }
+    }
+
+    #[test]
+    fn reply_must_match_the_question() {
+        for (qname, qtype, qclass, expected) in [
+            ("EXAMPLE.com", QueryType::A, QueryClass::IN, true),
+            ("example.org", QueryType::A, QueryClass::IN, false),
+            ("example.com", QueryType::AAAA, QueryClass::IN, false),
+            ("example.com", QueryType::A, QueryClass::CH, false),
+        ] {
+            let reply = as_response(&dns_query(qname, qtype, qclass));
+            assert_eq!(
+                is_delivered(upstream_addr(1), reply),
+                expected,
+                "{} {:?} {:?}",
+                qname,
+                qtype,
+                qclass
+            );
+        }
+    }
+
+    #[test]
+    fn reply_without_question_must_be_truncated_or_an_error() {
+        for (rcode, truncated, expected) in [
+            (Retcodes::NoError, 1, true),
+            (Retcodes::FormatError, 0, true),
+            (Retcodes::NoError, 0, false),
+            (Retcodes::RecordNotExists, 0, false),
+        ] {
+            let mut reply = vec![0; DNS_HEADER_OFFSET];
+            let mut header = MutableDnsPacket::new(&mut reply).unwrap();
+            header.set_id(INTERNAL_ID);
+            header.set_is_response(1);
+            header.set_is_truncated(truncated);
+            header.set_rcode(rcode);
+            assert_eq!(
+                is_delivered(upstream_addr(1), reply),
+                expected,
+                "{} TC={}",
+                rcode,
+                truncated
+            );
+        }
+    }
+
     #[tokio::test]
     async fn query_returns_no_upstreams_when_empty() {
         let (forwarder, _upstreams) = new_forwarder(vec![]).await;
@@ -795,8 +928,7 @@ pub(crate) mod tests {
         let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
         let result = forwarder.query(&request).await.unwrap();
 
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+        assert_eq!(result, as_response(&request));
     }
 
     #[tokio::test]
@@ -812,8 +944,22 @@ pub(crate) mod tests {
         let result = forwarder.query(&request).await.unwrap();
 
         assert!(bh_handle.is_finished(), "blackhole tried first");
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+        assert_eq!(result, as_response(&request));
+    }
+
+    #[tokio::test]
+    async fn late_reply_from_earlier_upstream_is_used() {
+        const TIMEOUT: Duration = Duration::from_millis(200);
+        let (slow_addr, _slow) =
+            spawn_stub(StubBehavior::EchoAfter(Duration::from_millis(300))).await;
+        let (blackhole_addr, bh_handle) = spawn_stub(StubBehavior::BlackHole).await;
+        let (forwarder, _upstreams) =
+            new_forwarder_with_timeout(vec![slow_addr, blackhole_addr], TIMEOUT).await;
+
+        let (result, _) = timed_query(&forwarder).await;
+
+        assert!(bh_handle.is_finished(), "failed over before the reply");
+        assert!(result.is_ok(), "{:?}", result);
     }
 
     #[tokio::test]
@@ -825,8 +971,7 @@ pub(crate) mod tests {
         let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
         let result = forwarder.query(&request).await.unwrap();
 
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+        assert_eq!(result, as_response(&request));
     }
 
     #[tokio::test]
@@ -847,8 +992,7 @@ pub(crate) mod tests {
         let result = forwarder.query(&request).await.unwrap();
 
         assert!(bh_handle.is_finished(), "blackhole tried first");
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+        assert_eq!(result, as_response(&request));
     }
 
     #[tokio::test]
@@ -894,8 +1038,7 @@ pub(crate) mod tests {
         let request = make_dns_packet(TEST_PACKET_ID, &large_payload);
         let result = forwarder.query(&request).await.unwrap();
 
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], &large_payload[..]);
+        assert_eq!(result, as_response(&request));
     }
 
     #[tokio::test]
@@ -927,7 +1070,7 @@ pub(crate) mod tests {
         let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
         let result = forwarder.query(&request).await.unwrap();
 
-        let mut expected = request;
+        let mut expected = as_response(&request);
         set_tc(&mut expected);
         assert_eq!(result, expected);
     }
@@ -963,7 +1106,7 @@ pub(crate) mod tests {
         let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
         let result = forwarder.query(&request).await.unwrap();
 
-        assert_eq!(result, request);
+        assert_eq!(result, as_response(&request));
         assert!(
             tokio::time::timeout(Duration::from_millis(50), listener.accept())
                 .await
@@ -1073,8 +1216,10 @@ pub(crate) mod tests {
 
         for handle in handles {
             let (original_id, payload, response) = handle.await.unwrap();
-            assert_eq!(get_dns_id(&response).unwrap(), original_id);
-            assert_eq!(&response[2..], payload.as_bytes());
+            assert_eq!(
+                response,
+                as_response(&make_dns_packet(original_id, payload.as_bytes()))
+            );
         }
     }
 
@@ -1092,7 +1237,7 @@ pub(crate) mod tests {
             }
             for (data, src) in received.into_iter().rev() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
-                socket.send_to(&data, src).await.unwrap();
+                socket.send_to(&as_response(&data), src).await.unwrap();
             }
         });
 
@@ -1114,8 +1259,10 @@ pub(crate) mod tests {
 
         for handle in handles {
             let (original_id, payload, response) = handle.await.unwrap();
-            assert_eq!(get_dns_id(&response).unwrap(), original_id);
-            assert_eq!(&response[2..], payload.as_bytes());
+            assert_eq!(
+                response,
+                as_response(&make_dns_packet(original_id, payload.as_bytes()))
+            );
         }
     }
 
@@ -1129,8 +1276,7 @@ pub(crate) mod tests {
         let request = make_dns_packet(0xBEEF, &payload);
         let result = forwarder.query(&request).await.unwrap();
 
-        assert_eq!(get_dns_id(&result).unwrap(), 0xBEEF);
-        assert_eq!(&result[2..], &payload[..]);
+        assert_eq!(result, as_response(&request));
     }
 
     #[tokio::test]
@@ -1162,8 +1308,10 @@ pub(crate) mod tests {
         upstreams.lock().await.set(vec![reply_addr]);
 
         let result = query_handle.await.unwrap().unwrap();
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+        assert_eq!(
+            result,
+            as_response(&make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD))
+        );
     }
 
     #[tokio::test]
@@ -1206,8 +1354,32 @@ pub(crate) mod tests {
         upstreams.lock().await.set(vec![reply_addr]);
 
         let result = query_handle.await.unwrap().unwrap();
-        assert_eq!(get_dns_id(&result).unwrap(), TEST_PACKET_ID);
-        assert_eq!(&result[2..], TEST_DNS_PAYLOAD);
+        assert_eq!(
+            result,
+            as_response(&make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD))
+        );
+    }
+
+    #[tokio::test]
+    async fn reply_from_removed_upstream_is_dropped() {
+        const TIMEOUT: Duration = Duration::from_millis(200);
+        let (removed_addr, _removed) =
+            spawn_stub(StubBehavior::EchoAfter(Duration::from_millis(100))).await;
+        let (blackhole_addr, _bh) = spawn_stub(StubBehavior::BlackHole).await;
+        let (forwarder, upstreams) = new_forwarder_with_timeout(vec![removed_addr], TIMEOUT).await;
+
+        let f = forwarder.clone();
+        let query_handle = tokio::spawn(async move {
+            let request = make_dns_packet(TEST_PACKET_ID, TEST_DNS_PAYLOAD);
+            f.query(&request).await
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        upstreams.lock().await.set(vec![blackhole_addr]);
+
+        match query_handle.await.unwrap() {
+            Err(ForwardError::Timeout) => {}
+            other => panic!("Expected Timeout, got: {:?}", other),
+        }
     }
 
     #[tokio::test]
