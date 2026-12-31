@@ -28,8 +28,6 @@ use tokio::{
 const FORWARDER_BUFFER_SIZE: usize = 4096;
 /// Channel size for forward messages
 const CHANNEL_SIZE: usize = 256;
-/// Maximum number of DNS IDs
-const DNS_ID_SPACE: u32 = 65536;
 
 /// Send a result through the response channel
 macro_rules! send_channel_response {
@@ -111,16 +109,12 @@ fn set_dns_id(packet: &mut [u8], id: u16) -> Result<(), ForwardError> {
     Ok(())
 }
 
-/// Allocate an unused internal DNS transaction ID, returns `None` if all IDs are in use
-fn allocate_id(pending: &HashMap<u16, PendingQuery>, next_id: &mut u16) -> Option<u16> {
-    for _ in 0..DNS_ID_SPACE {
-        let candidate = *next_id;
-        *next_id = next_id.wrapping_add(1);
-        if !pending.contains_key(&candidate) {
-            return Some(candidate);
-        }
-    }
-    None
+/// Allocate a random unused internal DNS transaction ID, returns `None` if all IDs are in use
+fn allocate_id(pending: &HashMap<u16, PendingQuery>) -> Option<u16> {
+    let start: u16 = rand::rng().random();
+    (0..=u16::MAX)
+        .map(|offset| start.wrapping_add(offset))
+        .find(|id| !pending.contains_key(id))
 }
 
 fn upstream_deadline(upstream_timeout: Duration, query_deadline: Instant) -> Instant {
@@ -190,7 +184,6 @@ impl UdpForwarder {
         telio_log_debug!("Forwarder starting");
         let mut recv_buf = vec![0u8; FORWARDER_BUFFER_SIZE];
         let mut pending: HashMap<u16, PendingQuery> = HashMap::new();
-        let mut next_id: u16 = rand::rng().random();
 
         loop {
             let deadline = Self::next_deadline(&pending);
@@ -207,7 +200,6 @@ impl UdpForwarder {
                                 upstream_timeout,
                                 query_timeout,
                                 &mut pending,
-                                &mut next_id,
                             ).await;
                         }
                         None => {
@@ -281,10 +273,9 @@ impl UdpForwarder {
         upstream_timeout: Duration,
         query_timeout: Duration,
         pending: &mut HashMap<u16, PendingQuery>,
-        next_id: &mut u16,
     ) {
         let (original_id, internal_id, rewritten_bytes) =
-            match Self::prepare_new_query(&msg.query_bytes, pending, next_id).await {
+            match Self::prepare_new_query(&msg.query_bytes, pending).await {
                 Ok(r) => r,
                 Err(e) => {
                     send_channel_response!(msg.respond_to, Err(e));
@@ -327,10 +318,9 @@ impl UdpForwarder {
     async fn prepare_new_query(
         bytes: &[u8],
         pending: &HashMap<u16, PendingQuery>,
-        next_id: &mut u16,
     ) -> Result<(u16, u16, Vec<u8>), ForwardError> {
         let original_id = get_dns_id(bytes)?;
-        let internal_id = allocate_id(pending, next_id).ok_or(ForwardError::TooManyRequests)?;
+        let internal_id = allocate_id(pending).ok_or(ForwardError::TooManyRequests)?;
 
         let mut rewritten = bytes.to_owned();
         set_dns_id(&mut rewritten, internal_id)?;
@@ -505,6 +495,7 @@ pub(crate) mod tests {
         tcp_fallback::tests::{frame, read_frame, spawn_tcp_stub, TcpStubBehavior},
         upstream::tests::upstream_addr,
     };
+    use std::collections::HashSet;
     use std::net::Ipv4Addr;
     use telio_model::constants::DNS_PORT;
     use tokio::io::AsyncWriteExt;
@@ -738,19 +729,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn allocate_id_increments_id() {
-        let mut pending = HashMap::new();
-        let mut next_id = 0;
-        let id = allocate_id(&pending, &mut next_id);
-        assert_eq!(id, Some(0));
-        assert_eq!(next_id, 1);
+    fn allocate_id_is_not_sequential() {
+        let ids = [(); 5].map(|_| allocate_id(&HashMap::new()).unwrap());
+        let steps: HashSet<u16> = ids.windows(2).map(|w| w[1].wrapping_sub(w[0])).collect();
+        assert!(steps.len() > 1, "{:04x?}", ids);
+    }
 
-        pending.insert(0, dummy_pending());
-        pending.insert(1, dummy_pending());
-
-        let id = allocate_id(&pending, &mut next_id);
-        assert_eq!(id, Some(2));
-        assert_eq!(next_id, 3);
+    #[test]
+    fn allocate_id_skips_ids_in_use() {
+        let pending = (1..=u16::MAX).map(|id| (id, dummy_pending())).collect();
+        assert_eq!(allocate_id(&pending), Some(0));
     }
 
     #[test]
@@ -759,8 +747,7 @@ pub(crate) mod tests {
         for i in 0..=u16::MAX {
             pending.insert(i, dummy_pending());
         }
-        let mut next_id = 0;
-        assert_eq!(allocate_id(&pending, &mut next_id), None);
+        assert_eq!(allocate_id(&pending), None);
     }
 
     #[tokio::test]
